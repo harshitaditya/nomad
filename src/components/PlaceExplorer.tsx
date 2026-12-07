@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Compass, Gem, Layers, MapPin, Search, Sparkles, Star } from 'lucide-react';
-import { ALL_SPOTS, INDIA_REGIONS } from '../data/indiaPlaces';
+import { ALL_SPOTS, INDIA_REGIONS, type FlattenedSpot } from '../data/indiaPlaces';
 import type { SpotCategory, TravelVibe } from '../types/travel';
 import { PlaceCard } from './PlaceCard';
 
@@ -28,7 +28,7 @@ export function PlaceExplorer() {
   );
 
   const searchResults = useMemo(() => {
-    const applyCategoryAndVibe = <T extends { spot: { category: SpotCategory; vibe: TravelVibe } }>(items: T[]) =>
+    const applyCategoryAndVibe = (items: FlattenedSpot[]): FlattenedSpot[] =>
       items.filter(({ spot }) => {
         const catOk = categoryFilter === 'all' || spot.category === categoryFilter;
         const vibeOk = vibeFilter === 'all' || spot.vibe === vibeFilter;
@@ -49,14 +49,16 @@ export function PlaceExplorer() {
       };
     }
 
-    // Check if query closely matches a specific region
-    const matchedRegion = INDIA_REGIONS.find(
-      (r) =>
-        r.name.toLowerCase().includes(trimmedQuery) ||
-        r.state.toLowerCase().includes(trimmedQuery) ||
-        r.slug.toLowerCase() === trimmedQuery ||
-        r.keywords.some((kw) => kw.includes(trimmedQuery) || trimmedQuery.includes(kw)),
-    );
+    const matchedRegion =
+      trimmedQuery.length >= 3
+        ? INDIA_REGIONS.find(
+            (r) =>
+              r.name.toLowerCase().includes(trimmedQuery) ||
+              r.state.toLowerCase().includes(trimmedQuery) ||
+              r.slug.toLowerCase() === trimmedQuery ||
+              r.keywords.some((kw) => kw.includes(trimmedQuery) || trimmedQuery.includes(kw)),
+          )
+        : undefined;
 
     if (matchedRegion && !browseAllMode) {
       return {
@@ -66,7 +68,6 @@ export function PlaceExplorer() {
       };
     }
 
-    // Otherwise search across all 30 places
     const spotMatches = ALL_SPOTS.filter(({ region, spot }) => {
       const haystack = [
         region.name,
@@ -135,7 +136,9 @@ export function PlaceExplorer() {
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
-            <span>{browseAllMode ? 'Showing All 30 Places' : 'Browse All 30 Places'}</span>
+            <span>
+              {browseAllMode ? `Showing All ${ALL_SPOTS.length} Places` : `Browse All ${ALL_SPOTS.length} Places`}
+            </span>
           </button>
         </div>
 
