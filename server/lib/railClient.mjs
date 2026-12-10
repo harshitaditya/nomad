@@ -12,6 +12,15 @@ export function getRailConfig() {
   };
 }
 
+function getTodayIstDate() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
 async function fetchJsonWithTimeout(url, headers, timeoutMs = 15000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -89,6 +98,39 @@ function normalizeSeatAvailability(payload, classType) {
   };
 }
 
+function normalizeFares(payload) {
+  const root = payload?.data ?? payload ?? {};
+  const rawList = Array.isArray(root.fares) ? root.fares : Array.isArray(root.classes) ? root.classes : [];
+  const distanceKm = typeof root.distance_km === 'number' ? root.distance_km : null;
+
+  const fares = rawList
+    .map((f) => ({
+      classCode: String(f.class || f.class_code || f.classType || '').toUpperCase(),
+      className: String(f.class_name || f.className || f.class || '').trim(),
+      totalFare: Number(f.total_fare ?? f.totalFare ?? f.fare ?? 0),
+      baseFare: typeof f.breakup?.base_fare === 'number' ? f.breakup.base_fare : typeof f.base_fare === 'number' ? f.base_fare : null,
+    }))
+    .filter((f) => Boolean(f.classCode) && Number.isFinite(f.totalFare) && f.totalFare > 0);
+
+  return { distanceKm, fares };
+}
+
+function normalizeLiveStatus(payload, trainNo) {
+  const data = payload?.data ?? payload ?? {};
+  const delayMinutes = typeof data.delay_minutes === 'number' ? data.delay_minutes : null;
+
+  return {
+    trainNumber: String(data.train_number || trainNo),
+    trainName: String(data.train_name || '').trim(),
+    status: String(data.status || 'UNKNOWN').toUpperCase(),
+    delayMinutes,
+    currentStationCode: data.current_station_code ? String(data.current_station_code) : null,
+    currentStationName: data.current_station_name ? String(data.current_station_name) : null,
+    lastReportedAt: data.last_reported_at || null,
+    freshness: data.freshness || null,
+  };
+}
+
 export async function fetchTrainsBetween({ from, to, date, quota = 'GN' }) {
   const cfg = getRailConfig();
   if (!cfg.configured) {
@@ -109,14 +151,12 @@ export async function fetchTrainsBetween({ from, to, date, quota = 'GN' }) {
     if (!ok || json?.status === false) {
       throw new Error(json?.message || `RapidAPI error (HTTP ${status})`);
     }
-    const rawList = json?.data || [];
     return {
       provider: 'rapidapi',
-      trains: normalizeTrainsList(rawList, from, to),
+      trains: normalizeTrainsList(json?.data || [], from, to),
     };
   }
 
-  // Default: RailCore (https://ir.railcore.tech/v1)
   const params = new URLSearchParams({
     from,
     to,
@@ -138,6 +178,66 @@ export async function fetchTrainsBetween({ from, to, date, quota = 'GN' }) {
   return {
     provider: 'railcore',
     trains: normalizeTrainsList(rawTrains, from, to),
+  };
+}
+
+export async function fetchTrainFare({ trainNo, from, to, quota = 'GN' }) {
+  const cfg = getRailConfig();
+  if (!cfg.configured) {
+    throw new Error('RAIL_API_KEY is not configured');
+  }
+
+  if (cfg.provider === 'rapidapi') {
+    throw new Error('Live fare estimate is configured for RailCore provider.');
+  }
+
+  const params = new URLSearchParams({
+    train_number: trainNo,
+    from,
+    to,
+    quota,
+  });
+  const url = `${RAILCORE_BASE}/fares/estimate?${params.toString()}`;
+  const { ok, status, json } = await fetchJsonWithTimeout(url, {
+    'X-RailCore-Key': cfg.apiKey,
+  });
+
+  if (!ok || json?.success === false) {
+    const errMsg = json?.error?.message || json?.message || `RailCore fare error (HTTP ${status})`;
+    throw new Error(errMsg);
+  }
+
+  return {
+    provider: 'railcore',
+    ...normalizeFares(json),
+  };
+}
+
+export async function fetchTrainLiveStatus({ trainNo, date }) {
+  const cfg = getRailConfig();
+  if (!cfg.configured) {
+    throw new Error('RAIL_API_KEY is not configured');
+  }
+
+  if (cfg.provider === 'rapidapi') {
+    throw new Error('Live train status is configured for RailCore provider.');
+  }
+
+  const runDate = date || getTodayIstDate();
+  const params = new URLSearchParams({ date: runDate });
+  const url = `${RAILCORE_BASE}/trains/${encodeURIComponent(trainNo)}/live?${params.toString()}`;
+  const { ok, status, json } = await fetchJsonWithTimeout(url, {
+    'X-RailCore-Key': cfg.apiKey,
+  });
+
+  if (!ok || json?.success === false) {
+    const errMsg = json?.error?.message || json?.message || `RailCore live status error (HTTP ${status})`;
+    throw new Error(errMsg);
+  }
+
+  return {
+    provider: 'railcore',
+    live: normalizeLiveStatus(json, trainNo),
   };
 }
 
@@ -188,7 +288,6 @@ export async function fetchSeatAvailability({ trainNo, from, to, date, classType
     };
   }
 
-  // Default: RailCore (https://ir.railcore.tech/v1)
   const params = new URLSearchParams({
     train_number: trainNo,
     from,
@@ -204,7 +303,11 @@ export async function fetchSeatAvailability({ trainNo, from, to, date, classType
 
   if (!ok || json?.success === false) {
     const errMsg = json?.error?.message || json?.message || `RailCore error (HTTP ${status})`;
-    throw new Error(errMsg);
+    const err = new Error(errMsg);
+    if (status === 403 || errMsg.includes('availability:read')) {
+      err.tierLocked = true;
+    }
+    throw err;
   }
 
   return {

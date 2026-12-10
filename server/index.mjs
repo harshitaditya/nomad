@@ -2,7 +2,13 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { checkSupabaseHealth, isMissingTableError, supabaseAdmin } from './lib/supabase.mjs';
-import { fetchSeatAvailability, fetchTrainsBetween, getRailConfig } from './lib/railClient.mjs';
+import {
+  fetchSeatAvailability,
+  fetchTrainFare,
+  fetchTrainLiveStatus,
+  fetchTrainsBetween,
+  getRailConfig,
+} from './lib/railClient.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,12 +19,16 @@ const PORT = Number(process.env.PORT || 3001);
 
 app.use(express.json({ limit: '64kb' }));
 
-// In-memory fallback cache when Supabase tables are not initialized yet
+// In-memory fallback caches
 const memRouteCache = new Map();
 const memSeatCache = new Map();
+const memFareCache = new Map();
+const memLiveCache = new Map();
 
 const ROUTE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const FARE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const SEAT_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const LIVE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 
 const STATION_RE = /^[A-Z0-9]{2,6}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -32,7 +42,7 @@ function isFresh(timestamp, ttlMs) {
   return Number.isFinite(parsed) && Date.now() - parsed < ttlMs;
 }
 
-// 1. Health endpoint (verifies Supabase + Rail API config without leaking secrets)
+// 1. Health endpoint
 app.get('/api/health', async (_req, res) => {
   const supabase = await checkSupabaseHealth();
   const rail = getRailConfig();
@@ -69,7 +79,6 @@ app.get('/api/trains/between', async (req, res) => {
   const cacheKey = `${from}:${to}:${date}:${quota}`;
 
   try {
-    // Check Supabase cache first
     if (!forceRefresh && supabaseAdmin) {
       const { data: row, error } = await supabaseAdmin
         .from('train_route_cache')
@@ -94,7 +103,6 @@ app.get('/api/trains/between', async (req, res) => {
       }
     }
 
-    // Check in-memory fallback cache
     if (!forceRefresh) {
       const mem = memRouteCache.get(cacheKey);
       if (mem && isFresh(mem.fetchedAt, ROUTE_TTL_MS)) {
@@ -111,7 +119,6 @@ app.get('/api/trains/between', async (req, res) => {
       }
     }
 
-    // Fetch live from Rail API
     const live = await fetchTrainsBetween({ from, to, date, quota });
     const nowIso = new Date().toISOString();
 
@@ -157,7 +164,162 @@ app.get('/api/trains/between', async (req, res) => {
   }
 });
 
-// 3. Live Seat Availability (10m Supabase cache + in-memory fallback)
+// 3. Live Ticket Fares Estimate (Free RailCore fares:read + 24h Supabase cache)
+app.get('/api/trains/fare', async (req, res) => {
+  const trainNo = String(req.query.trainNo || '').trim();
+  const from = String(req.query.from || '').trim().toUpperCase();
+  const to = String(req.query.to || '').trim().toUpperCase();
+  const quota = String(req.query.quota || 'GN').trim().toUpperCase();
+  const forceRefresh = req.query.refresh === 'true';
+
+  if (!TRAIN_RE.test(trainNo)) {
+    return res.status(400).json({ ok: false, error: 'Invalid train number.' });
+  }
+  if (!STATION_RE.test(from) || !STATION_RE.test(to)) {
+    return res.status(400).json({ ok: false, error: 'Invalid station code.' });
+  }
+  if (!QUOTA_SET.has(quota)) {
+    return res.status(400).json({ ok: false, error: 'Unsupported quota code.' });
+  }
+
+  const cacheKey = `${trainNo}:${from}:${to}:${quota}`;
+
+  try {
+    if (!forceRefresh && supabaseAdmin) {
+      const { data: row, error } = await supabaseAdmin
+        .from('train_fare_cache')
+        .select('distance_km, fares, fetched_at, provider')
+        .eq('train_no', trainNo)
+        .eq('from_code', from)
+        .eq('to_code', to)
+        .eq('quota', quota)
+        .maybeSingle();
+
+      if (!error && row && isFresh(row.fetched_at, FARE_TTL_MS)) {
+        return res.json({
+          ok: true,
+          source: 'cache',
+          provider: row.provider,
+          cachedAt: row.fetched_at,
+          distanceKm: row.distance_km,
+          fares: row.fares || [],
+        });
+      }
+    }
+
+    if (!forceRefresh) {
+      const mem = memFareCache.get(cacheKey);
+      if (mem && isFresh(mem.fetchedAt, FARE_TTL_MS)) {
+        return res.json({
+          ok: true,
+          source: 'memory-cache',
+          provider: mem.provider,
+          cachedAt: mem.fetchedAt,
+          distanceKm: mem.distanceKm,
+          fares: mem.fares,
+        });
+      }
+    }
+
+    const live = await fetchTrainFare({ trainNo, from, to, quota });
+    const nowIso = new Date().toISOString();
+
+    memFareCache.set(cacheKey, {
+      provider: live.provider,
+      distanceKm: live.distanceKm,
+      fares: live.fares,
+      fetchedAt: nowIso,
+    });
+
+    if (supabaseAdmin) {
+      const { error: upsertErr } = await supabaseAdmin.from('train_fare_cache').upsert(
+        {
+          train_no: trainNo,
+          from_code: from,
+          to_code: to,
+          quota,
+          provider: live.provider,
+          distance_km: live.distanceKm,
+          fares: live.fares,
+          fetched_at: nowIso,
+        },
+        { onConflict: 'train_no,from_code,to_code,quota' },
+      );
+      if (upsertErr && !isMissingTableError(upsertErr)) {
+        console.warn('Supabase fare cache upsert warning:', upsertErr.message);
+      }
+    }
+
+    return res.json({
+      ok: true,
+      source: 'live',
+      provider: live.provider,
+      cachedAt: nowIso,
+      distanceKm: live.distanceKm,
+      fares: live.fares,
+    });
+  } catch (err) {
+    return res.status(502).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to fetch fare estimate right now',
+    });
+  }
+});
+
+// 4. Live Train Running Status (Free RailCore live:read + 2m memory cache)
+app.get('/api/trains/live', async (req, res) => {
+  const trainNo = String(req.query.trainNo || '').trim();
+  const date = req.query.date ? String(req.query.date).trim() : '';
+  const forceRefresh = req.query.refresh === 'true';
+
+  if (!TRAIN_RE.test(trainNo)) {
+    return res.status(400).json({ ok: false, error: 'Invalid train number.' });
+  }
+  if (date && !DATE_RE.test(date)) {
+    return res.status(400).json({ ok: false, error: 'Invalid date format. Use YYYY-MM-DD.' });
+  }
+
+  const cacheKey = `${trainNo}:${date || 'today'}`;
+
+  try {
+    if (!forceRefresh) {
+      const mem = memLiveCache.get(cacheKey);
+      if (mem && isFresh(mem.fetchedAt, LIVE_TTL_MS)) {
+        return res.json({
+          ok: true,
+          source: 'memory-cache',
+          provider: mem.provider,
+          cachedAt: mem.fetchedAt,
+          live: mem.live,
+        });
+      }
+    }
+
+    const result = await fetchTrainLiveStatus({ trainNo, date: date || undefined });
+    const nowIso = new Date().toISOString();
+
+    memLiveCache.set(cacheKey, {
+      provider: result.provider,
+      live: result.live,
+      fetchedAt: nowIso,
+    });
+
+    return res.json({
+      ok: true,
+      source: 'live',
+      provider: result.provider,
+      cachedAt: nowIso,
+      live: result.live,
+    });
+  } catch (err) {
+    return res.status(502).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to fetch live running status right now',
+    });
+  }
+});
+
+// 5. Live Seat Availability (10m Supabase cache + graceful Starter+ fallback)
 app.get('/api/trains/availability', async (req, res) => {
   const trainNo = String(req.query.trainNo || '').trim();
   const from = String(req.query.from || '').trim().toUpperCase();
@@ -256,14 +418,20 @@ app.get('/api/trains/availability', async (req, res) => {
       availability: live.availability,
     });
   } catch (err) {
-    return res.status(502).json({
+    const tierLocked = Boolean(err && typeof err === 'object' && 'tierLocked' in err && err.tierLocked);
+    return res.status(tierLocked ? 200 : 502).json({
       ok: false,
-      error: err instanceof Error ? err.message : 'Unable to check seat availability right now',
+      tierLocked,
+      error: tierLocked
+        ? 'Live seat matrix requires RailCore Starter+ plan. Use Live Fare above or check seats directly on IRCTC.'
+        : err instanceof Error
+          ? err.message
+          : 'Unable to check seat availability right now',
     });
   }
 });
 
-// 4. Updatable Bus Schedules from Supabase (returns [] gracefully if not configured)
+// 6. Updatable Bus Schedules from Supabase
 app.get('/api/buses/:regionSlug/:spotSlug', async (req, res) => {
   const regionSlug = String(req.params.regionSlug || '').trim().toLowerCase();
   const spotSlug = String(req.params.spotSlug || '').trim().toLowerCase();
@@ -298,7 +466,7 @@ app.get('/api/buses/:regionSlug/:spotSlug', async (req, res) => {
   }
 });
 
-// 5. Community Update Submission (Bus timing update or new hidden place suggestion)
+// 7. Community Update Submission
 app.post('/api/community/submit', async (req, res) => {
   const { submissionType, regionSlug, spotSlug, placeName, details, sourceNote, submittedBy } = req.body || {};
 

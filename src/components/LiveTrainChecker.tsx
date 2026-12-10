@@ -2,14 +2,16 @@ import { useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  CheckCircle2,
   Clock,
+  ExternalLink,
   IndianRupee,
+  Navigation,
   RefreshCw,
   Search,
   Sparkles,
   TrainFront,
 } from 'lucide-react';
+import { OFFICIAL_RAIL_PORTALS } from '../data/indiaPlaces';
 
 interface LiveTrainItem {
   trainNumber: string;
@@ -23,29 +25,38 @@ interface LiveTrainItem {
   runningDays: unknown;
 }
 
-interface SeatAvailability {
+interface FareEntry {
   classCode: string;
-  status: string;
-  availabilityText: string;
-  availableCount: number | null;
-  waitlistCount: number | null;
-  racCount: number | null;
-  fare: number | null;
-  totalFare: number | null;
-  probability: {
-    percentage: number | null;
-    label: string | null;
-    text: string | null;
-  } | null;
-  lastUpdatedAt: string;
+  className: string;
+  totalFare: number;
+  baseFare: number | null;
 }
 
-interface SeatState {
+interface FareState {
   loading: boolean;
   error?: string;
   source?: string;
   cachedAt?: string;
-  data?: SeatAvailability;
+  distanceKm?: number | null;
+  fares?: FareEntry[];
+}
+
+interface LiveStatusData {
+  trainNumber: string;
+  trainName: string;
+  status: string;
+  delayMinutes: number | null;
+  currentStationCode: string | null;
+  currentStationName: string | null;
+  lastReportedAt: string | null;
+}
+
+interface LiveStatusState {
+  loading: boolean;
+  error?: string;
+  source?: string;
+  cachedAt?: string;
+  data?: LiveStatusData;
 }
 
 interface LiveTrainCheckerProps {
@@ -63,8 +74,6 @@ const POPULAR_ORIGINS = [
   { code: 'ADI', label: 'Ahmedabad (ADI)' },
   { code: 'JP', label: 'Jaipur (JP)' },
 ];
-
-const CLASSES = ['SL', '3A', '2A', '1A', 'CC'] as const;
 
 function getTomorrowDate(): string {
   const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
@@ -101,7 +110,6 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
     return parts.length > 0 ? parts : ['NDLS'];
   }, [stationCodeRaw]);
 
-  // Prefer broad-gauge hubs when multiple codes exist (e.g. CDG over narrow-gauge SML, VGLJ over ORC)
   const defaultDest = useMemo(() => {
     if (destinationCodes.includes('CDG')) return 'CDG';
     if (destinationCodes.includes('VGLJ')) return 'VGLJ';
@@ -111,13 +119,14 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
   const [fromCode, setFromCode] = useState('NDLS');
   const [toCode, setToCode] = useState(defaultDest);
   const [date, setDate] = useState(getTomorrowDate);
-  const [selectedClass, setSelectedClass] = useState<string>('3A');
 
   const [loadingTrains, setLoadingTrains] = useState(false);
   const [trainsError, setTrainsError] = useState<string | null>(null);
   const [trainsMeta, setTrainsMeta] = useState<{ source: string; cachedAt: string; provider?: string } | null>(null);
   const [trains, setTrains] = useState<LiveTrainItem[] | null>(null);
-  const [seatByTrain, setSeatByTrain] = useState<Record<string, SeatState>>({});
+
+  const [fareByTrain, setFareByTrain] = useState<Record<string, FareState>>({});
+  const [liveByTrain, setLiveByTrain] = useState<Record<string, LiveStatusState>>({});
 
   const searchLiveTrains = async (forceRefresh = false) => {
     const cleanFrom = fromCode.trim().toUpperCase();
@@ -129,7 +138,8 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
 
     setLoadingTrains(true);
     setTrainsError(null);
-    setSeatByTrain({});
+    setFareByTrain({});
+    setLiveByTrain({});
 
     try {
       const qs = new URLSearchParams({
@@ -161,8 +171,8 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
     }
   };
 
-  const checkSeatAvailability = async (trainNo: string, fromSt: string, toSt: string, forceRefresh = false) => {
-    setSeatByTrain((prev) => ({
+  const checkTrainFare = async (trainNo: string, fromSt: string, toSt: string, forceRefresh = false) => {
+    setFareByTrain((prev) => ({
       ...prev,
       [trainNo]: { ...prev[trainNo], loading: true, error: undefined },
     }));
@@ -172,35 +182,73 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
         trainNo,
         from: fromSt || fromCode.trim().toUpperCase(),
         to: toSt || toCode.trim().toUpperCase(),
-        date,
-        classType: selectedClass,
         quota: 'GN',
         ...(forceRefresh ? { refresh: 'true' } : {}),
       });
-      const res = await fetch(`/api/trains/availability?${qs.toString()}`);
+      const res = await fetch(`/api/trains/fare?${qs.toString()}`);
       const json = await res.json();
 
       if (!res.ok || !json.ok) {
-        setSeatByTrain((prev) => ({
+        setFareByTrain((prev) => ({
           ...prev,
-          [trainNo]: { loading: false, error: json.error || 'Availability unavailable' },
+          [trainNo]: { loading: false, error: json.error || 'Fare unavailable' },
         }));
         return;
       }
 
-      setSeatByTrain((prev) => ({
+      setFareByTrain((prev) => ({
         ...prev,
         [trainNo]: {
           loading: false,
           source: json.source,
           cachedAt: json.cachedAt,
-          data: json.availability,
+          distanceKm: json.distanceKm,
+          fares: Array.isArray(json.fares) ? json.fares : [],
         },
       }));
     } catch {
-      setSeatByTrain((prev) => ({
+      setFareByTrain((prev) => ({
         ...prev,
-        [trainNo]: { loading: false, error: 'Failed to check seats' },
+        [trainNo]: { loading: false, error: 'Failed to load fare estimate' },
+      }));
+    }
+  };
+
+  const checkLiveRunningStatus = async (trainNo: string, forceRefresh = false) => {
+    setLiveByTrain((prev) => ({
+      ...prev,
+      [trainNo]: { ...prev[trainNo], loading: true, error: undefined },
+    }));
+
+    try {
+      const qs = new URLSearchParams({
+        trainNo,
+        ...(forceRefresh ? { refresh: 'true' } : {}),
+      });
+      const res = await fetch(`/api/trains/live?${qs.toString()}`);
+      const json = await res.json();
+
+      if (!res.ok || !json.ok) {
+        setLiveByTrain((prev) => ({
+          ...prev,
+          [trainNo]: { loading: false, error: json.error || 'Live status unavailable for today' },
+        }));
+        return;
+      }
+
+      setLiveByTrain((prev) => ({
+        ...prev,
+        [trainNo]: {
+          loading: false,
+          source: json.source,
+          cachedAt: json.cachedAt,
+          data: json.live,
+        },
+      }));
+    } catch {
+      setLiveByTrain((prev) => ({
+        ...prev,
+        [trainNo]: { loading: false, error: 'Failed to load live running status' },
       }));
     }
   };
@@ -211,10 +259,10 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
         <div className="space-y-0.5">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Live Train Timings &amp; Seat Availability</span>
+            <span>Live Trains, Fares &amp; Running Status</span>
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            Check updated trains and live seats to <strong className="text-slate-800 dark:text-slate-200">{toCode}</strong> (for {spotName}), cached in Supabase to protect API quota.
+            Search live trains to <strong className="text-slate-800 dark:text-slate-200">{toCode}</strong> (for {spotName}), check class-wise fares &amp; live running status—cached in Supabase.
           </p>
         </div>
 
@@ -237,7 +285,7 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
 
       {/* Controls */}
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-        <div className="sm:col-span-4">
+        <div className="sm:col-span-5">
           <label htmlFor="liveFromInput" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
             From Station Code
           </label>
@@ -312,24 +360,6 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
           />
         </div>
 
-        <div className="sm:col-span-1">
-          <label htmlFor="liveClassSelect" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-            Class
-          </label>
-          <select
-            id="liveClassSelect"
-            value={selectedClass}
-            onChange={(e) => setSelectedClass(e.target.value)}
-            className="w-full px-2 py-2 text-sm font-semibold rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-terracotta-500"
-          >
-            {CLASSES.map((cls) => (
-              <option key={cls} value={cls}>
-                {cls}
-              </option>
-            ))}
-          </select>
-        </div>
-
         <div className="sm:col-span-2">
           <button
             type="button"
@@ -361,7 +391,9 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
           ) : (
             <div className="space-y-2.5">
               {trains.slice(0, 8).map((t) => {
-                const seat = seatByTrain[t.trainNumber];
+                const fareState = fareByTrain[t.trainNumber];
+                const liveState = liveByTrain[t.trainNumber];
+
                 return (
                   <div
                     key={`${t.trainNumber}-${t.fromStation}-${t.toStation}`}
@@ -390,65 +422,126 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
                           <span className="font-semibold">
                             {t.toStation} ({t.arrivalTime})
                           </span>
-                          <span className="text-slate-400">&bull;</span>
-                          <span>{t.duration}</span>
+                          {t.duration && t.duration !== '--' && (
+                            <>
+                              <span className="text-slate-400">&bull;</span>
+                              <span>{t.duration}</span>
+                            </>
+                          )}
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => checkSeatAvailability(t.trainNumber, t.fromStation, t.toStation, false)}
-                        disabled={seat?.loading}
-                        className="px-3 py-1.5 rounded-lg border border-peacock-500 text-peacock-600 dark:text-teal-300 hover:bg-peacock-500 hover:text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50"
-                      >
-                        {seat?.loading ? 'Checking...' : `Check ${selectedClass} Seats`}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => checkTrainFare(t.trainNumber, t.fromStation, t.toStation, false)}
+                          disabled={fareState?.loading}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-peacock-500 text-peacock-600 dark:text-teal-300 hover:bg-peacock-500 hover:text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+                        >
+                          <IndianRupee className="w-3 h-3" />
+                          <span>{fareState?.loading ? 'Loading...' : 'Live Fare'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => checkLiveRunningStatus(t.trainNumber, false)}
+                          disabled={liveState?.loading}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-terracotta-500 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+                        >
+                          <Navigation className="w-3 h-3 text-terracotta-500" />
+                          <span>{liveState?.loading ? 'Tracking...' : 'Live Status'}</span>
+                        </button>
+
+                        <a
+                          href={OFFICIAL_RAIL_PORTALS.irctc.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sand-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:text-terracotta-600 text-xs font-semibold transition"
+                        >
+                          <span>IRCTC Seats</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
                     </div>
 
-                    {seat?.error && (
+                    {/* Fare Output */}
+                    {fareState?.error && (
                       <div className="text-xs text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                         <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{seat.error}</span>
+                        <span>{fareState.error}</span>
                       </div>
                     )}
 
-                    {seat?.data && (
+                    {fareState?.fares && (
                       <div className="rounded-lg bg-sand-50 dark:bg-slate-900 border border-sand-200 dark:border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div className="flex flex-wrap items-center gap-2">
-                          <CheckCircle2
-                            className={`w-4 h-4 ${
-                              seat.data.status === 'AVAILABLE'
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-amber-600 dark:text-amber-400'
-                            }`}
-                          />
-                          <span className="font-bold text-slate-900 dark:text-white">
-                            {seat.data.classCode}: {seat.data.availabilityText}
+                          <span className="font-semibold text-slate-700 dark:text-slate-300">
+                            Fares{fareState.distanceKm ? ` (${fareState.distanceKm} km)` : ''}:
                           </span>
-                          {seat.data.totalFare !== null && (
-                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-sand-200 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-200">
-                              <IndianRupee className="w-3 h-3" />
-                              {seat.data.totalFare}
+                          {fareState.fares.length === 0 ? (
+                            <span className="text-slate-500">No class fare breakdown returned for this segment.</span>
+                          ) : (
+                            fareState.fares.map((f) => (
+                              <span
+                                key={f.classCode}
+                                className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-sand-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white"
+                              >
+                                <span className="text-peacock-600 dark:text-teal-300">{f.classCode}:</span> ₹{f.totalFare}
+                              </span>
+                            ))
+                          )}
+                        </div>
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {formatUpdatedLabel(fareState.cachedAt, fareState.source)}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Live Running Status Output */}
+                    {liveState?.error && (
+                      <div className="text-xs text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{liveState.error}</span>
+                      </div>
+                    )}
+
+                    {liveState?.data && (
+                      <div className="rounded-lg bg-sand-50 dark:bg-slate-900 border border-sand-200 dark:border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-full bg-terracotta-500/15 text-terracotta-700 dark:text-amber-300 font-bold">
+                            {liveState.data.status}
+                          </span>
+                          {liveState.data.currentStationName && (
+                            <span className="text-slate-700 dark:text-slate-200">
+                              At: <strong>{liveState.data.currentStationName}</strong>
+                              {liveState.data.currentStationCode ? ` (${liveState.data.currentStationCode})` : ''}
                             </span>
                           )}
-                          {seat.data.probability?.label && (
-                            <span className="text-[11px] font-semibold text-peacock-600 dark:text-teal-300">
-                              Chance: {seat.data.probability.label}
-                              {seat.data.probability.percentage !== null ? ` (${seat.data.probability.percentage}%)` : ''}
+                          {liveState.data.delayMinutes !== null && (
+                            <span
+                              className={`font-semibold ${
+                                liveState.data.delayMinutes <= 10
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-amber-600 dark:text-amber-400'
+                              }`}
+                            >
+                              {liveState.data.delayMinutes === 0
+                                ? 'On Time'
+                                : `Delay: ${liveState.data.delayMinutes} mins`}
                             </span>
                           )}
                         </div>
 
                         <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
-                          <span>{formatUpdatedLabel(seat.cachedAt, seat.source)}</span>
+                          <span>{formatUpdatedLabel(liveState.cachedAt, liveState.source)}</span>
                           <button
                             type="button"
-                            onClick={() => checkSeatAvailability(t.trainNumber, t.fromStation, t.toStation, true)}
-                            disabled={seat.loading}
-                            title="Refresh seat status"
+                            onClick={() => checkLiveRunningStatus(t.trainNumber, true)}
+                            disabled={liveState.loading}
+                            title="Refresh live status"
                             className="text-terracotta-600 dark:text-amber-400 hover:opacity-80 cursor-pointer"
                           >
-                            <RefreshCw className={`w-3.5 h-3.5 ${seat.loading ? 'animate-spin' : ''}`} />
+                            <RefreshCw className={`w-3.5 h-3.5 ${liveState.loading ? 'animate-spin' : ''}`} />
                           </button>
                         </div>
                       </div>
