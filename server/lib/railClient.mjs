@@ -131,6 +131,38 @@ function normalizeLiveStatus(payload, trainNo) {
   };
 }
 
+export async function searchStationsByName(query, limit = 6) {
+  const cfg = getRailConfig();
+  if (!cfg.configured || cfg.provider === 'rapidapi' || !query?.trim()) {
+    return [];
+  }
+
+  try {
+    const params = new URLSearchParams({ q: query.trim(), limit: String(limit) });
+    const url = `${RAILCORE_BASE}/stations/search?${params.toString()}`;
+    const { ok, json } = await fetchJsonWithTimeout(url, { 'X-RailCore-Key': cfg.apiKey }, 6000);
+    if (!ok || json?.success === false) return [];
+
+    const raw = Array.isArray(json?.data)
+      ? json.data
+      : Array.isArray(json?.data?.stations)
+        ? json.data.stations
+        : Array.isArray(json?.stations)
+          ? json.stations
+          : [];
+
+    return raw
+      .map((s) => ({
+        code: String(s.station_code || s.code || '').trim().toUpperCase(),
+        name: String(s.station_name || s.name || '').trim(),
+        state: s.state ? String(s.state) : null,
+      }))
+      .filter((s) => Boolean(s.code) && Boolean(s.name));
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchTrainsBetween({ from, to, date, quota = 'GN' }) {
   const cfg = getRailConfig();
   if (!cfg.configured) {
