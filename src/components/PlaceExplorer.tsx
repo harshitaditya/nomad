@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Camera, Compass, Gem, Layers, MapPin, Search, Sparkles, Star } from 'lucide-react';
+import { ArrowRight, Compass, Gem, Layers, MapPin, Search, Star } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ALL_SPOTS, INDIA_REGIONS, type FlattenedSpot } from '../data/indiaPlaces';
+import { ALL_SPOTS, INDIA_REGIONS } from '../data/indiaPlaces';
+import { POPULAR_INDIA_DESTINATIONS } from '../data/popularIndiaDestinations';
 import type { SpotCategory, TravelVibe } from '../types/travel';
 import { PlaceCard } from './PlaceCard';
 
@@ -17,17 +18,13 @@ export function PlaceExplorer() {
   const navigate = useNavigate();
   const [origin, setOrigin] = useState('New Delhi');
   const [query, setQuery] = useState('');
-  const [selectedRegionSlug, setSelectedRegionSlug] = useState<string>('hampi');
+  const [showDropdown, setShowDropdown] = useState(false);
   const [browseAllMode, setBrowseAllMode] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<'all' | SpotCategory>('all');
   const [vibeFilter, setVibeFilter] = useState<'all' | TravelVibe>('all');
 
-  const trimmedQuery = query.trim().toLowerCase();
-
-  const activeRegion = useMemo(
-    () => INDIA_REGIONS.find((r) => r.slug === selectedRegionSlug) ?? INDIA_REGIONS[0],
-    [selectedRegionSlug],
-  );
+  const trimmedQuery = query.trim();
+  const lowerQuery = trimmedQuery.toLowerCase();
 
   const buildDestinationHref = (placeName: string) => {
     const cleanOrigin = origin.trim();
@@ -35,89 +32,41 @@ export function PlaceExplorer() {
     return `/destination/${encodeURIComponent(placeName.trim())}${qs}`;
   };
 
+  const openPlaceOnNewPage = (placeName: string) => {
+    const clean = placeName.trim();
+    if (!clean) return;
+    setShowDropdown(false);
+    navigate(buildDestinationHref(clean));
+  };
+
   const handleOpenDestination = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!query.trim()) return;
-    navigate(buildDestinationHref(query));
+    if (!trimmedQuery) return;
+    openPlaceOnNewPage(trimmedQuery);
   };
 
-  const searchResults = useMemo(() => {
-    const applyCategoryAndVibe = (items: FlattenedSpot[]): FlattenedSpot[] =>
-      items.filter(({ spot }) => {
-        const catOk = categoryFilter === 'all' || spot.category === categoryFilter;
-        const vibeOk = vibeFilter === 'all' || spot.vibe === vibeFilter;
-        return catOk && vibeOk;
-      });
+  // Interactive dropdown matches across pan-India destinations (opens directly on another page)
+  const dropdownMatches = useMemo(() => {
+    if (!lowerQuery) return [];
+    return POPULAR_INDIA_DESTINATIONS.filter(
+      (item) =>
+        item.name.toLowerCase().includes(lowerQuery) || item.state.toLowerCase().includes(lowerQuery),
+    ).slice(0, 7);
+  }, [lowerQuery]);
 
-    if (browseAllMode && !trimmedQuery) {
-      return {
-        mode: 'all' as const,
-        items: applyCategoryAndVibe(ALL_SPOTS),
-      };
-    }
+  // Curated showcase list below on the homepage (every card also opens its dedicated page)
+  const showcaseSpots = useMemo(() => {
+    const baseList =
+      browseAllMode || categoryFilter !== 'all' || vibeFilter !== 'all'
+        ? ALL_SPOTS
+        : INDIA_REGIONS.map((region) => ({ region, spot: region.places[0] }));
 
-    if (!trimmedQuery) {
-      return {
-        mode: 'region' as const,
-        items: applyCategoryAndVibe(activeRegion.places.map((spot) => ({ region: activeRegion, spot }))),
-      };
-    }
-
-    const matchedRegion =
-      trimmedQuery.length >= 3
-        ? INDIA_REGIONS.find(
-            (r) =>
-              r.name.toLowerCase().includes(trimmedQuery) ||
-              r.state.toLowerCase().includes(trimmedQuery) ||
-              r.slug.toLowerCase() === trimmedQuery ||
-              r.keywords.some((kw) => kw.includes(trimmedQuery) || trimmedQuery.includes(kw)),
-          )
-        : undefined;
-
-    if (matchedRegion && !browseAllMode) {
-      return {
-        mode: 'matched-region' as const,
-        matchedRegion,
-        items: applyCategoryAndVibe(matchedRegion.places.map((spot) => ({ region: matchedRegion, spot }))),
-      };
-    }
-
-    const spotMatches = ALL_SPOTS.filter(({ region, spot }) => {
-      const haystack = [
-        region.name,
-        region.state,
-        region.tagline,
-        ...region.keywords,
-        spot.name,
-        spot.summary,
-        spot.culturalNote,
-        spot.vibe,
-        spot.train.nearestStation,
-        spot.train.stationCode,
-      ]
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(trimmedQuery);
+    return baseList.filter(({ spot }) => {
+      const catOk = categoryFilter === 'all' || spot.category === categoryFilter;
+      const vibeOk = vibeFilter === 'all' || spot.vibe === vibeFilter;
+      return catOk && vibeOk;
     });
-
-    return {
-      mode: 'search' as const,
-      items: applyCategoryAndVibe(spotMatches),
-    };
-  }, [activeRegion, browseAllMode, categoryFilter, trimmedQuery, vibeFilter]);
-
-  const displayedRegion =
-    searchResults.mode === 'matched-region'
-      ? searchResults.matchedRegion
-      : searchResults.mode === 'region'
-        ? activeRegion
-        : null;
-
-  const handleRegionSelect = (slug: string) => {
-    setBrowseAllMode(false);
-    setQuery('');
-    setSelectedRegionSlug(slug);
-  };
+  }, [browseAllMode, categoryFilter, vibeFilter]);
 
   return (
     <section id="explore-india" className="scroll-mt-20 space-y-5 sm:space-y-6">
@@ -130,20 +79,16 @@ export function PlaceExplorer() {
               <span>Interactive India Explorer</span>
             </div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Enter Any Place in India
+              Choose Any Place in India
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-              Type any destination (like Jaipur, Manali, Tawang, Munnar, Hampi) and press{' '}
-              <strong className="text-slate-800 dark:text-slate-100">Open Full Page</strong> for cultural hero visuals, local cuisine, photo gallery &amp; live rail/bus connectivity.
+              Search or click any destination pill below&mdash;it immediately opens on a dedicated page with its cultural hero banner, cuisine &amp; etiquette, photo gallery, nearby attractions, and live trains/buses.
             </p>
           </div>
 
           <button
             type="button"
-            onClick={() => {
-              setQuery('');
-              setBrowseAllMode((prev) => !prev);
-            }}
+            onClick={() => setBrowseAllMode((prev) => !prev)}
             className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer shrink-0 self-start ${
               browseAllMode
                 ? 'border-terracotta-500 bg-terracotta-500 text-white'
@@ -157,7 +102,7 @@ export function PlaceExplorer() {
           </button>
         </div>
 
-        {/* Inputs */}
+        {/* Inputs with Click-to-Open Dropdown */}
         <form onSubmit={handleOpenDestination} className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
           <div className="lg:col-span-4">
             <label htmlFor="originCity" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
@@ -176,7 +121,7 @@ export function PlaceExplorer() {
             </div>
           </div>
 
-          <div className="lg:col-span-8">
+          <div className="lg:col-span-8 relative">
             <label htmlFor="placeSearch" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
               Enter Any Indian Place, City, Hill Town, or Attraction
             </label>
@@ -187,27 +132,63 @@ export function PlaceExplorer() {
                   id="placeSearch"
                   type="text"
                   value={query}
+                  onFocus={() => setShowDropdown(true)}
+                  onBlur={() => setTimeout(() => setShowDropdown(false), 160)}
                   onChange={(e) => {
                     setQuery(e.target.value);
-                    setBrowseAllMode(false);
+                    setShowDropdown(true);
                   }}
-                  placeholder="Try: Jaipur, Manali, Hampi, Munnar, Varanasi, Coorg..."
+                  placeholder="Try: Jaipur, Manali, Hampi, Munnar, Varanasi, Goa, Ooty..."
                   className="w-full pl-10 pr-16 py-2.5 text-sm rounded-xl border border-sand-300 dark:border-slate-700 bg-sand-50 dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-terracotta-500"
                 />
                 {query && (
                   <button
                     type="button"
-                    onClick={() => setQuery('')}
+                    onClick={() => {
+                      setQuery('');
+                      setShowDropdown(false);
+                    }}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 hover:text-terracotta-500 cursor-pointer"
                   >
                     Clear
                   </button>
                 )}
+
+                {showDropdown && lowerQuery.length >= 1 && (
+                  <div className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded-2xl border border-sand-200 dark:border-slate-700 bg-white dark:bg-slate-950 shadow-xl overflow-hidden max-h-64 overflow-y-auto">
+                    {dropdownMatches.map((item) => (
+                      <button
+                        key={`${item.name}-${item.state}`}
+                        type="button"
+                        onMouseDown={() => openPlaceOnNewPage(item.name)}
+                        className="w-full px-4 py-2.5 text-left flex items-center justify-between gap-2 hover:bg-sand-100 dark:hover:bg-slate-900 transition cursor-pointer text-xs sm:text-sm border-b border-sand-100 dark:border-slate-900 last:border-b-0"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <MapPin className="w-3.5 h-3.5 text-terracotta-500 shrink-0" />
+                          <span className="font-semibold text-slate-900 dark:text-white truncate">{item.name}</span>
+                          <span className="text-slate-500 dark:text-slate-400 truncate">&bull; {item.state}</span>
+                        </div>
+                        <span className="text-[11px] font-semibold text-terracotta-600 dark:text-amber-400 shrink-0 inline-flex items-center gap-1">
+                          <span>Open Page</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </span>
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onMouseDown={() => openPlaceOnNewPage(trimmedQuery)}
+                      className="w-full px-4 py-2.5 text-left flex items-center justify-between gap-2 bg-amber-50/70 dark:bg-slate-900 hover:bg-amber-100/80 dark:hover:bg-slate-800 transition cursor-pointer text-xs sm:text-sm font-semibold text-terracotta-700 dark:text-amber-300"
+                    >
+                      <span>Open dedicated page for &ldquo;{trimmedQuery}&rdquo;</span>
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                    </button>
+                  </div>
+                )}
               </div>
 
               <button
                 type="submit"
-                disabled={!query.trim()}
+                disabled={!trimmedQuery}
                 className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer shrink-0 w-full sm:w-auto"
               >
                 <span>Open Full Page</span>
@@ -217,36 +198,28 @@ export function PlaceExplorer() {
           </div>
         </form>
 
-        {/* 8 Region Quick-Pick Pills */}
+        {/* Direct-Link Indian Regions Pills (Every click opens its dedicated page!) */}
         <div className="space-y-2">
           <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Explore Verified Indian Regions ({INDIA_REGIONS.length} regions across India):
+            Choose a Verified Indian Region (Opens dedicated destination page):
           </div>
           <div className="flex overflow-x-auto pb-1.5 -mx-1 px-1 sm:mx-0 sm:px-0 sm:pb-0 sm:flex-wrap gap-2 no-scrollbar">
-            {INDIA_REGIONS.map((region) => {
-              const isSelected = !browseAllMode && !trimmedQuery && region.slug === selectedRegionSlug;
-              const isMatched =
-                searchResults.mode === 'matched-region' && searchResults.matchedRegion.slug === region.slug;
-              const active = isSelected || isMatched;
-              return (
-                <button
-                  key={region.slug}
-                  type="button"
-                  onClick={() => handleRegionSelect(region.slug)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer shrink-0 ${
-                    active
-                      ? 'border-terracotta-500 bg-terracotta-500 text-white shadow-sm'
-                      : 'border-sand-300 dark:border-slate-700 bg-sand-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-terracotta-500'
-                  }`}
-                >
+            {INDIA_REGIONS.map((region) => (
+              <Link
+                key={region.slug}
+                to={buildDestinationHref(region.name)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border border-sand-300 dark:border-slate-700 bg-sand-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-terracotta-500 hover:bg-terracotta-500 hover:text-white dark:hover:bg-terracotta-500 transition shrink-0"
+              >
+                <span>
                   {region.name} &bull; {region.state}
-                </button>
-              );
-            })}
+                </span>
+                <ArrowRight className="w-3 h-3 opacity-70" />
+              </Link>
+            ))}
           </div>
         </div>
 
-        {/* Category + Vibe Filters */}
+        {/* Category + Vibe Filters for Curated Spotlights */}
         <div className="pt-3 border-t border-sand-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <button
@@ -305,113 +278,46 @@ export function PlaceExplorer() {
         </div>
       </div>
 
-      {/* Live Search Banner when query matches */}
-      {trimmedQuery.length >= 2 && searchResults.items.length > 0 && (
-        <div className="rounded-2xl border border-peacock-500/30 bg-peacock-500/5 dark:bg-teal-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-xs sm:text-sm text-slate-700 dark:text-slate-200">
-            Want a dedicated cultural guide, photo gallery, and live rail lookup specifically for{' '}
-            <strong className="text-slate-900 dark:text-white">&ldquo;{query.trim()}&rdquo;</strong>?
+      {/* Curated Showcase Grid (Every card opens its own dedicated page) */}
+      {showcaseSpots.length > 0 ? (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
+            <span>
+              {browseAllMode || categoryFilter !== 'all' || vibeFilter !== 'all'
+                ? `Showing ${showcaseSpots.length} curated places (click any card to open its dedicated page)`
+                : `Featured across ${INDIA_REGIONS.length} regions of India (click any place to open its full page)`}
+            </span>
           </div>
-          <Link
-            to={buildDestinationHref(query)}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-peacock-500 hover:bg-peacock-600 text-white text-xs font-semibold transition shrink-0"
-          >
-            <Camera className="w-3.5 h-3.5" />
-            <span>Open Dynamic Page for {query.trim()}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-      )}
-
-      {/* Regional Tradition Banner */}
-      {displayedRegion && (
-        <div
-          className={`rounded-2xl border border-sand-200 dark:border-slate-800 bg-gradient-to-r ${displayedRegion.accentGradient} p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4`}
-        >
-          <div className="space-y-1.5 max-w-3xl">
-            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-              <Sparkles className="w-3.5 h-3.5 text-terracotta-500" />
-              <span>
-                {displayedRegion.zone} India &bull; {displayedRegion.state}
-              </span>
-            </div>
-            <h3 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
-              {displayedRegion.name} &mdash; {displayedRegion.tagline}
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">{displayedRegion.description}</p>
-            <p className="text-xs text-slate-600 dark:text-slate-300 pt-1">
-              <strong>Roots &amp; Diversity:</strong> {displayedRegion.traditionHighlight}
-            </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+            {showcaseSpots.map(({ region, spot }, index) => (
+              <PlaceCard
+                key={`${region.slug}-${spot.slug}`}
+                regionSlug={region.slug}
+                regionLabel={`${region.name}, ${region.state}`}
+                spot={spot}
+                origin={origin}
+                index={index}
+              />
+            ))}
           </div>
-          <div className="shrink-0 flex flex-col items-stretch sm:items-end gap-2">
-            <Link
-              to={buildDestinationHref(displayedRegion.name)}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 hover:bg-terracotta-600 dark:hover:bg-amber-300 text-xs font-bold shadow-sm transition"
-            >
-              <Camera className="w-4 h-4" />
-              <span>Open Culture &amp; Photo Gallery</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-            <div className="text-[11px] text-slate-600 dark:text-slate-300 text-center sm:text-right">
-              {searchResults.items.length} curated {searchResults.items.length === 1 ? 'spot' : 'spots'} listed below
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Results Grid */}
-      {searchResults.items.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-          {searchResults.items.map(({ region, spot }, index) => (
-            <PlaceCard
-              key={`${region.slug}-${spot.slug}`}
-              regionSlug={region.slug}
-              regionLabel={`${region.name}, ${region.state}`}
-              spot={spot}
-              origin={origin}
-              index={index}
-            />
-          ))}
         </div>
       ) : (
-        <div className="rounded-2xl sm:rounded-3xl border border-dashed border-terracotta-500/40 bg-gradient-to-br from-amber-50/60 via-white to-teal-50/40 dark:from-slate-900 dark:via-slate-950 dark:to-indigoNight-900 p-6 sm:p-8 text-center space-y-4">
-          <Compass className="w-9 h-9 text-terracotta-500 mx-auto" />
-          <div className="space-y-1.5">
-            <h3 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
-              {query.trim()
-                ? `Discover "${query.trim()}" with Live Cultural Data & Photos`
-                : 'No curated spots matched these filters'}
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-xl mx-auto">
-              {query.trim()
-                ? `Nomad can fetch cultural heritage, local cuisine, photo gallery, nearby attractions, and real Indian Railways connectivity for "${query.trim()}" in a dedicated destination page.`
-                : 'Reset the filters or search for any city, town, hill station, or monument in India above.'}
-            </p>
+        <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/60 p-8 text-center space-y-3">
+          <Compass className="w-8 h-8 text-terracotta-500 mx-auto" />
+          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+            No curated spot matched this filter combination.
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-            {query.trim() && (
-              <Link
-                to={buildDestinationHref(query)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition"
-              >
-                <Camera className="w-4 h-4" />
-                <span>Open {query.trim()} Cultural Page &amp; Gallery</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('');
-                setCategoryFilter('all');
-                setVibeFilter('all');
-                setBrowseAllMode(false);
-              }}
-              className="px-4 py-2.5 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:border-terracotta-500 transition cursor-pointer"
-            >
-              Reset Filters
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryFilter('all');
+              setVibeFilter('all');
+              setBrowseAllMode(false);
+            }}
+            className="px-4 py-2 rounded-xl bg-terracotta-500 text-white text-xs font-semibold hover:bg-terracotta-600 transition cursor-pointer"
+          >
+            Reset Filters
+          </button>
         </div>
       )}
     </section>
