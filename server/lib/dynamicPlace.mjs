@@ -110,6 +110,31 @@ const CURATED_HINTS = {
   dwarka: { stationCode: 'DWK', stationName: 'Dwarka Railway Station', dist: 'City Center', state: 'Gujarat', regionSlug: null },
 };
 
+const INDIA_ORIGIN_COORDS = {
+  'new delhi': { name: 'New Delhi, Delhi', lat: 28.6139, lon: 77.209 },
+  delhi: { name: 'Delhi, India', lat: 28.6517, lon: 77.2219 },
+  mumbai: { name: 'Mumbai, Maharashtra', lat: 19.076, lon: 72.8777 },
+  bengaluru: { name: 'Bengaluru, Karnataka', lat: 12.9716, lon: 77.5946 },
+  bangalore: { name: 'Bengaluru, Karnataka', lat: 12.9716, lon: 77.5946 },
+  kolkata: { name: 'Kolkata, West Bengal', lat: 22.5726, lon: 88.3639 },
+  chennai: { name: 'Chennai, Tamil Nadu', lat: 13.0827, lon: 80.2707 },
+  hyderabad: { name: 'Hyderabad, Telangana', lat: 17.385, lon: 78.4867 },
+  pune: { name: 'Pune, Maharashtra', lat: 18.5204, lon: 73.8567 },
+  ahmedabad: { name: 'Ahmedabad, Gujarat', lat: 23.0225, lon: 72.5714 },
+  jaipur: { name: 'Jaipur, Rajasthan', lat: 26.9124, lon: 75.7873 },
+  lucknow: { name: 'Lucknow, Uttar Pradesh', lat: 26.8467, lon: 80.9462 },
+  patna: { name: 'Patna, Bihar', lat: 25.5941, lon: 85.1376 },
+  chandigarh: { name: 'Chandigarh, India', lat: 30.7333, lon: 76.7794 },
+  bhopal: { name: 'Bhopal, Madhya Pradesh', lat: 23.2599, lon: 77.4126 },
+  indore: { name: 'Indore, Madhya Pradesh', lat: 22.7196, lon: 75.8577 },
+  kochi: { name: 'Kochi, Kerala', lat: 9.9312, lon: 76.2673 },
+  guwahati: { name: 'Guwahati, Assam', lat: 26.1445, lon: 91.7362 },
+  varanasi: { name: 'Varanasi, Uttar Pradesh', lat: 25.3176, lon: 82.9739 },
+  agra: { name: 'Agra, Uttar Pradesh', lat: 27.1767, lon: 78.0081 },
+  surat: { name: 'Surat, Gujarat', lat: 21.1702, lon: 72.8311 },
+  nagpur: { name: 'Nagpur, Maharashtra', lat: 21.1458, lon: 79.0882 },
+};
+
 const BAD_IMAGE_PATTERNS = [
   'map',
   'locator',
@@ -789,26 +814,39 @@ function buildOverviewParagraphs(summaryText, extendedText) {
   return cleaned.slice(0, 3);
 }
 
+function parseCoord(val) {
+  if (val === null || val === undefined || val === '') return null;
+  const num = Number(val);
+  return Number.isFinite(num) ? num : null;
+}
+
 export async function computeTravelRoute({ fromLat, fromLon, fromName, toLat, toLon, toName }) {
-  let sLat = Number.isFinite(Number(fromLat)) ? Number(fromLat) : null;
-  let sLon = Number.isFinite(Number(fromLon)) ? Number(fromLon) : null;
-  let dLat = Number.isFinite(Number(toLat)) ? Number(toLat) : null;
-  let dLon = Number.isFinite(Number(toLon)) ? Number(toLon) : null;
+  let sLat = parseCoord(fromLat);
+  let sLon = parseCoord(fromLon);
+  let dLat = parseCoord(toLat);
+  let dLon = parseCoord(toLon);
 
   let originLabel = String(fromName || '').trim();
   const destLabel = String(toName || 'Destination').trim();
 
   if ((sLat === null || sLon === null) && originLabel) {
-    const nomFrom = await safeFetchJson(
-      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
-        originLabel,
-      )}&countrycodes=in&format=jsonv2&addressdetails=1&limit=1`,
-      5500,
-    );
-    if (Array.isArray(nomFrom) && nomFrom[0]) {
-      sLat = Number(nomFrom[0].lat);
-      sLon = Number(nomFrom[0].lon);
-      originLabel = nomFrom[0].name || originLabel;
+    const preset = INDIA_ORIGIN_COORDS[originLabel.toLowerCase()];
+    if (preset) {
+      sLat = preset.lat;
+      sLon = preset.lon;
+      originLabel = preset.name;
+    } else {
+      const nomFrom = await safeFetchJson(
+        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
+          originLabel,
+        )}&countrycodes=in&format=jsonv2&addressdetails=1&limit=1`,
+        5500,
+      );
+      if (Array.isArray(nomFrom) && nomFrom[0]) {
+        sLat = Number(nomFrom[0].lat);
+        sLon = Number(nomFrom[0].lon);
+        originLabel = nomFrom[0].name || originLabel;
+      }
     }
   } else if (sLat !== null && sLon !== null && !originLabel) {
     const rev = await safeFetchJson(
@@ -821,15 +859,21 @@ export async function computeTravelRoute({ fromLat, fromLon, fromName, toLat, to
   }
 
   if ((dLat === null || dLon === null) && destLabel) {
-    const nomTo = await safeFetchJson(
-      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
-        destLabel,
-      )}&countrycodes=in&format=jsonv2&addressdetails=1&limit=1`,
-      5500,
-    );
-    if (Array.isArray(nomTo) && nomTo[0]) {
-      dLat = Number(nomTo[0].lat);
-      dLon = Number(nomTo[0].lon);
+    const presetDest = INDIA_ORIGIN_COORDS[destLabel.toLowerCase()];
+    if (presetDest) {
+      dLat = presetDest.lat;
+      dLon = presetDest.lon;
+    } else {
+      const nomTo = await safeFetchJson(
+        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
+          destLabel,
+        )}&countrycodes=in&format=jsonv2&addressdetails=1&limit=1`,
+        5500,
+      );
+      if (Array.isArray(nomTo) && nomTo[0]) {
+        dLat = Number(nomTo[0].lat);
+        dLon = Number(nomTo[0].lon);
+      }
     }
   }
 
@@ -848,7 +892,6 @@ export async function computeTravelRoute({ fromLat, fromLon, fromName, toLat, to
 
   if (osrmRoute && Array.isArray(osrmRoute.geometry?.coordinates)) {
     distanceKm = Math.max(1, Math.round(osrmRoute.distance / 1000));
-    // Indian highways typically average ~50-55 km/h including breaks; OSRM raw highway durations tend to run ~15% faster
     const adjustedMins = Math.round((osrmRoute.duration / 60) * 1.15);
     roadDurationText = formatDurationMinutes(adjustedMins);
     path = osrmRoute.geometry.coordinates.map(([lon, lat]) => [lat, lon]);

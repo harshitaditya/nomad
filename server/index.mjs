@@ -48,6 +48,10 @@ function isFresh(timestamp, ttlMs) {
   return Number.isFinite(parsed) && Date.now() - parsed < ttlMs;
 }
 
+function hasRichSteps(payload) {
+  return Array.isArray(payload?.connectivity?.stepByStep) && payload.connectivity.stepByStep.length >= 5;
+}
+
 // 1. Health endpoint
 app.get('/api/health', async (_req, res) => {
   const supabase = await checkSupabaseHealth();
@@ -83,7 +87,7 @@ app.get('/api/destination', async (req, res) => {
         .eq('query_slug', querySlug)
         .maybeSingle();
 
-      if (!error && row && isFresh(row.fetched_at, DEST_TTL_MS)) {
+      if (!error && row && isFresh(row.fetched_at, DEST_TTL_MS) && hasRichSteps(row.payload)) {
         return res.json({
           ok: true,
           source: 'cache',
@@ -95,7 +99,7 @@ app.get('/api/destination', async (req, res) => {
 
     if (!forceRefresh) {
       const mem = memDestCache.get(querySlug);
-      if (mem && isFresh(mem.fetchedAt, DEST_TTL_MS)) {
+      if (mem && isFresh(mem.fetchedAt, DEST_TTL_MS) && hasRichSteps(mem.payload)) {
         return res.json({
           ok: true,
           source: 'memory-cache',
@@ -142,10 +146,10 @@ app.get('/api/destination', async (req, res) => {
 
 // 2b. Interactive Map Route Lookup (Current GPS / Origin City -> Destination Highway Path & Distance)
 app.get('/api/route', async (req, res) => {
-  const fromLat = req.query.fromLat ? Number(req.query.fromLat) : null;
-  const fromLon = req.query.fromLon ? Number(req.query.fromLon) : null;
-  const toLat = req.query.toLat ? Number(req.query.toLat) : null;
-  const toLon = req.query.toLon ? Number(req.query.toLon) : null;
+  const fromLat = req.query.fromLat !== undefined && req.query.fromLat !== '' ? Number(req.query.fromLat) : null;
+  const fromLon = req.query.fromLon !== undefined && req.query.fromLon !== '' ? Number(req.query.fromLon) : null;
+  const toLat = req.query.toLat !== undefined && req.query.toLat !== '' ? Number(req.query.toLat) : null;
+  const toLon = req.query.toLon !== undefined && req.query.toLon !== '' ? Number(req.query.toLon) : null;
   const fromName = String(req.query.fromName || '').trim().slice(0, 80);
   const toName = String(req.query.toName || '').trim().slice(0, 80);
 
