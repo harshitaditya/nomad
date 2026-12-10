@@ -1,0 +1,363 @@
+import express from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { checkSupabaseHealth, isMissingTableError, supabaseAdmin } from './lib/supabase.mjs';
+import { fetchSeatAvailability, fetchTrainsBetween, getRailConfig } from './lib/railClient.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const DIST_DIR = path.resolve(__dirname, '../dist');
+
+const app = express();
+const PORT = Number(process.env.PORT || 3001);
+
+app.use(express.json({ limit: '64kb' }));
+
+// In-memory fallback cache when Supabase tables are not initialized yet
+const memRouteCache = new Map();
+const memSeatCache = new Map();
+
+const ROUTE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const SEAT_TTL_MS = 10 * 60 * 1000; // 10 minutes
+
+const STATION_RE = /^[A-Z0-9]{2,6}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TRAIN_RE = /^[0-9]{4,6}$/;
+const CLASS_SET = new Set(['SL', '3A', '2A', '1A', 'CC', 'EC', '3E', '2S']);
+const QUOTA_SET = new Set(['GN', 'TQ', 'LD', 'SS']);
+
+function isFresh(timestamp, ttlMs) {
+  if (!timestamp) return false;
+  const parsed = new Date(timestamp).getTime();
+  return Number.isFinite(parsed) && Date.now() - parsed < ttlMs;
+}
+
+// 1. Health endpoint (verifies Supabase + Rail API config without leaking secrets)
+app.get('/api/health', async (_req, res) => {
+  const supabase = await checkSupabaseHealth();
+  const rail = getRailConfig();
+  res.json({
+    ok: true,
+    service: 'nomad-api',
+    supabase,
+    railApi: {
+      configured: rail.configured,
+      provider: rail.provider,
+    },
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// 2. Live Trains Between Stations (24h Supabase cache + in-memory fallback)
+app.get('/api/trains/between', async (req, res) => {
+  const from = String(req.query.from || '').trim().toUpperCase();
+  const to = String(req.query.to || '').trim().toUpperCase();
+  const date = String(req.query.date || '').trim();
+  const quota = String(req.query.quota || 'GN').trim().toUpperCase();
+  const forceRefresh = req.query.refresh === 'true';
+
+  if (!STATION_RE.test(from) || !STATION_RE.test(to)) {
+    return res.status(400).json({ ok: false, error: 'Invalid station code. Use 2-6 alphanumeric codes like NDLS, HPT.' });
+  }
+  if (!DATE_RE.test(date)) {
+    return res.status(400).json({ ok: false, error: 'Invalid date format. Use YYYY-MM-DD.' });
+  }
+  if (!QUOTA_SET.has(quota)) {
+    return res.status(400).json({ ok: false, error: 'Unsupported quota code.' });
+  }
+
+  const cacheKey = `${from}:${to}:${date}:${quota}`;
+
+  try {
+    // Check Supabase cache first
+    if (!forceRefresh && supabaseAdmin) {
+      const { data: row, error } = await supabaseAdmin
+        .from('train_route_cache')
+        .select('trains, fetched_at, provider')
+        .eq('from_code', from)
+        .eq('to_code', to)
+        .eq('journey_date', date)
+        .eq('quota', quota)
+        .maybeSingle();
+
+      if (!error && row && isFresh(row.fetched_at, ROUTE_TTL_MS)) {
+        return res.json({
+          ok: true,
+          source: 'cache',
+          provider: row.provider,
+          cachedAt: row.fetched_at,
+          from,
+          to,
+          date,
+          trains: row.trains || [],
+        });
+      }
+    }
+
+    // Check in-memory fallback cache
+    if (!forceRefresh) {
+      const mem = memRouteCache.get(cacheKey);
+      if (mem && isFresh(mem.fetchedAt, ROUTE_TTL_MS)) {
+        return res.json({
+          ok: true,
+          source: 'memory-cache',
+          provider: mem.provider,
+          cachedAt: mem.fetchedAt,
+          from,
+          to,
+          date,
+          trains: mem.trains,
+        });
+      }
+    }
+
+    // Fetch live from Rail API
+    const live = await fetchTrainsBetween({ from, to, date, quota });
+    const nowIso = new Date().toISOString();
+
+    memRouteCache.set(cacheKey, {
+      provider: live.provider,
+      trains: live.trains,
+      fetchedAt: nowIso,
+    });
+
+    if (supabaseAdmin) {
+      const { error: upsertErr } = await supabaseAdmin.from('train_route_cache').upsert(
+        {
+          from_code: from,
+          to_code: to,
+          journey_date: date,
+          quota,
+          provider: live.provider,
+          trains: live.trains,
+          fetched_at: nowIso,
+        },
+        { onConflict: 'from_code,to_code,journey_date,quota' },
+      );
+      if (upsertErr && !isMissingTableError(upsertErr)) {
+        console.warn('Supabase route cache upsert warning:', upsertErr.message);
+      }
+    }
+
+    return res.json({
+      ok: true,
+      source: 'live',
+      provider: live.provider,
+      cachedAt: nowIso,
+      from,
+      to,
+      date,
+      trains: live.trains,
+    });
+  } catch (err) {
+    return res.status(502).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to fetch live trains right now',
+    });
+  }
+});
+
+// 3. Live Seat Availability (10m Supabase cache + in-memory fallback)
+app.get('/api/trains/availability', async (req, res) => {
+  const trainNo = String(req.query.trainNo || '').trim();
+  const from = String(req.query.from || '').trim().toUpperCase();
+  const to = String(req.query.to || '').trim().toUpperCase();
+  const date = String(req.query.date || '').trim();
+  const classType = String(req.query.classType || '3A').trim().toUpperCase();
+  const quota = String(req.query.quota || 'GN').trim().toUpperCase();
+  const forceRefresh = req.query.refresh === 'true';
+
+  if (!TRAIN_RE.test(trainNo)) {
+    return res.status(400).json({ ok: false, error: 'Invalid train number.' });
+  }
+  if (!STATION_RE.test(from) || !STATION_RE.test(to)) {
+    return res.status(400).json({ ok: false, error: 'Invalid station code.' });
+  }
+  if (!DATE_RE.test(date)) {
+    return res.status(400).json({ ok: false, error: 'Invalid date format. Use YYYY-MM-DD.' });
+  }
+  if (!CLASS_SET.has(classType) || !QUOTA_SET.has(quota)) {
+    return res.status(400).json({ ok: false, error: 'Unsupported class or quota.' });
+  }
+
+  const cacheKey = `${trainNo}:${from}:${to}:${date}:${classType}:${quota}`;
+
+  try {
+    if (!forceRefresh && supabaseAdmin) {
+      const { data: row, error } = await supabaseAdmin
+        .from('seat_availability_cache')
+        .select('availability, fetched_at, provider')
+        .eq('train_no', trainNo)
+        .eq('from_code', from)
+        .eq('to_code', to)
+        .eq('journey_date', date)
+        .eq('class_code', classType)
+        .eq('quota', quota)
+        .maybeSingle();
+
+      if (!error && row && isFresh(row.fetched_at, SEAT_TTL_MS)) {
+        return res.json({
+          ok: true,
+          source: 'cache',
+          provider: row.provider,
+          cachedAt: row.fetched_at,
+          availability: row.availability,
+        });
+      }
+    }
+
+    if (!forceRefresh) {
+      const mem = memSeatCache.get(cacheKey);
+      if (mem && isFresh(mem.fetchedAt, SEAT_TTL_MS)) {
+        return res.json({
+          ok: true,
+          source: 'memory-cache',
+          provider: mem.provider,
+          cachedAt: mem.fetchedAt,
+          availability: mem.availability,
+        });
+      }
+    }
+
+    const live = await fetchSeatAvailability({ trainNo, from, to, date, classType, quota });
+    const nowIso = new Date().toISOString();
+
+    memSeatCache.set(cacheKey, {
+      provider: live.provider,
+      availability: live.availability,
+      fetchedAt: nowIso,
+    });
+
+    if (supabaseAdmin) {
+      const { error: upsertErr } = await supabaseAdmin.from('seat_availability_cache').upsert(
+        {
+          train_no: trainNo,
+          from_code: from,
+          to_code: to,
+          journey_date: date,
+          class_code: classType,
+          quota: quota,
+          provider: live.provider,
+          availability: live.availability,
+          fetched_at: nowIso,
+        },
+        { onConflict: 'train_no,from_code,to_code,journey_date,class_code,quota' },
+      );
+      if (upsertErr && !isMissingTableError(upsertErr)) {
+        console.warn('Supabase seat cache upsert warning:', upsertErr.message);
+      }
+    }
+
+    return res.json({
+      ok: true,
+      source: 'live',
+      provider: live.provider,
+      cachedAt: nowIso,
+      availability: live.availability,
+    });
+  } catch (err) {
+    return res.status(502).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to check seat availability right now',
+    });
+  }
+});
+
+// 4. Updatable Bus Schedules from Supabase (returns [] gracefully if not configured)
+app.get('/api/buses/:regionSlug/:spotSlug', async (req, res) => {
+  const regionSlug = String(req.params.regionSlug || '').trim().toLowerCase();
+  const spotSlug = String(req.params.spotSlug || '').trim().toLowerCase();
+
+  if (!supabaseAdmin) {
+    return res.json({ ok: true, source: 'baseline-only', schedules: [] });
+  }
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('bus_schedules')
+      .select('id, operator, service_type, route, frequency, approx_fare, updated_at')
+      .eq('region_slug', regionSlug)
+      .eq('spot_slug', spotSlug)
+      .eq('is_active', true)
+      .order('updated_at', { ascending: false });
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        return res.json({ ok: true, source: 'schema-pending', schedules: [] });
+      }
+      return res.status(502).json({ ok: false, error: error.message, schedules: [] });
+    }
+
+    return res.json({ ok: true, source: 'supabase', schedules: data || [] });
+  } catch (err) {
+    return res.status(502).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Failed to load bus updates',
+      schedules: [],
+    });
+  }
+});
+
+// 5. Community Update Submission (Bus timing update or new hidden place suggestion)
+app.post('/api/community/submit', async (req, res) => {
+  const { submissionType, regionSlug, spotSlug, placeName, details, sourceNote, submittedBy } = req.body || {};
+
+  if (submissionType !== 'bus_update' && submissionType !== 'hidden_place') {
+    return res.status(400).json({ ok: false, error: 'Invalid submission type.' });
+  }
+  if (!regionSlug || !placeName || !details) {
+    return res.status(400).json({ ok: false, error: 'Please fill in place name and details.' });
+  }
+  if (String(placeName).length > 140 || String(details).length > 1000) {
+    return res.status(400).json({ ok: false, error: 'Submission text is too long.' });
+  }
+  if (!supabaseAdmin) {
+    return res.status(503).json({
+      ok: false,
+      error: 'Database is not configured yet on server.',
+    });
+  }
+
+  try {
+    const { error } = await supabaseAdmin.from('community_submissions').insert({
+      submission_type: submissionType,
+      region_slug: String(regionSlug).slice(0, 80),
+      spot_slug: spotSlug ? String(spotSlug).slice(0, 100) : null,
+      place_name: String(placeName).trim(),
+      details: String(details).trim(),
+      source_note: sourceNote ? String(sourceNote).trim().slice(0, 200) : null,
+      submitted_by: submittedBy ? String(submittedBy).trim().slice(0, 80) : null,
+      status: 'pending',
+    });
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        return res.status(503).json({
+          ok: false,
+          error: 'Supabase tables are not created yet. Run supabase/schema.sql in Supabase SQL Editor first.',
+        });
+      }
+      return res.status(502).json({ ok: false, error: error.message });
+    }
+
+    return res.status(201).json({
+      ok: true,
+      message: 'Thanks! Your update was saved as pending and will go live after approval in Supabase.',
+    });
+  } catch (err) {
+    return res.status(502).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Submission failed',
+    });
+  }
+});
+
+// Serve built Vite SPA for all other routes
+app.use(express.static(DIST_DIR));
+app.get('*', (_req, res) => {
+  res.sendFile(path.join(DIST_DIR, 'index.html'));
+});
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Nomad server listening on 0.0.0.0:${PORT}`);
+});
