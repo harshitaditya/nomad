@@ -9,20 +9,35 @@ import {
   Info,
   MapPin,
   Navigation,
+  PlusCircle,
   Route,
   Sparkles,
   Star,
   TrainFront,
 } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { LiveTrainChecker } from '../components/LiveTrainChecker';
+import { SuggestUpdateModal } from '../components/SuggestUpdateModal';
 import { OFFICIAL_RAIL_PORTALS, findRegionAndSpot } from '../data/indiaPlaces';
 
 type RouteTab = 'train' | 'bus' | 'steps';
 
+interface DynamicBusSchedule {
+  id: number;
+  operator: string;
+  service_type: string;
+  route: string;
+  frequency: string;
+  approx_fare?: string | null;
+  updated_at: string;
+}
+
 export function SpotRoutePage() {
   const { regionSlug, spotSlug } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [dynamicBuses, setDynamicBuses] = useState<DynamicBusSchedule[]>([]);
+  const [suggestOpen, setSuggestOpen] = useState(false);
 
   const rawTab = searchParams.get('tab');
   const activeTab: RouteTab = rawTab === 'bus' || rawTab === 'steps' ? rawTab : 'train';
@@ -32,6 +47,24 @@ export function SpotRoutePage() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [regionSlug, spotSlug]);
+
+  useEffect(() => {
+    if (!regionSlug || !spotSlug) return;
+    let active = true;
+    fetch(`/api/buses/${encodeURIComponent(regionSlug)}/${encodeURIComponent(spotSlug)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (active && json?.ok && Array.isArray(json.schedules)) {
+          setDynamicBuses(json.schedules);
+        }
+      })
+      .catch(() => {
+        if (active) setDynamicBuses([]);
+      });
+    return () => {
+      active = false;
+    };
   }, [regionSlug, spotSlug]);
 
   if (!result) {
@@ -89,9 +122,7 @@ export function SpotRoutePage() {
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span
                 className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-semibold ${
-                  isHidden
-                    ? 'bg-peacock-500 text-white'
-                    : 'bg-terracotta-500 text-white'
+                  isHidden ? 'bg-peacock-500 text-white' : 'bg-terracotta-500 text-white'
                 }`}
               >
                 {isHidden ? <Gem className="w-3.5 h-3.5" /> : <Star className="w-3.5 h-3.5" />}
@@ -214,11 +245,23 @@ export function SpotRoutePage() {
               <span>Step-by-Step How to Go</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setSuggestOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-terracotta-500 transition cursor-pointer"
+          >
+            <PlusCircle className="w-3.5 h-3.5 text-terracotta-500" />
+            <span>Suggest Bus Timing / Hidden Place</span>
+          </button>
         </div>
 
         {/* TAB 1: TRAIN CONNECTIVITY */}
         {activeTab === 'train' && (
-          <div className="space-y-5 anim-fade-up">
+          <div className="space-y-6 anim-fade-up">
+            {/* Live RailCore + Supabase Cached Search */}
+            <LiveTrainChecker stationCodeRaw={spot.train.stationCode} spotName={spot.name} />
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 space-y-1">
                 <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Primary Nearest Railway Station</div>
@@ -236,7 +279,7 @@ export function SpotRoutePage() {
 
             <div className="space-y-2">
               <h2 className="text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                Verified Connecting Trains
+                Verified Baseline Connecting Trains
               </h2>
               <div className="overflow-x-auto rounded-2xl border border-sand-200 dark:border-slate-800">
                 <table className="w-full text-left text-xs sm:text-sm border-collapse">
@@ -311,6 +354,36 @@ export function SpotRoutePage() {
               <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Nearest Bus Hub / Drop Point</div>
               <div className="text-base font-bold text-slate-900 dark:text-white">{spot.bus.nearestStand}</div>
             </div>
+
+            {dynamicBuses.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400">
+                  Recently Updated Schedules (From Supabase)
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {dynamicBuses.map((b) => (
+                    <div
+                      key={b.id}
+                      className="rounded-2xl border border-peacock-500/40 bg-peacock-500/5 p-4 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-slate-900 dark:text-white">{b.operator}</span>
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-peacock-500 text-white font-semibold">
+                          Updated
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-700 dark:text-slate-300">
+                        {b.service_type} &bull; {b.route}
+                      </div>
+                      <div className="text-xs font-semibold text-peacock-600 dark:text-teal-300">
+                        {b.frequency}
+                        {b.approx_fare ? ` • ${b.approx_fare}` : ''}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {spot.bus.operators.map((op) => (
@@ -442,6 +515,15 @@ export function SpotRoutePage() {
           </div>
         </section>
       )}
+
+      <SuggestUpdateModal
+        open={suggestOpen}
+        onClose={() => setSuggestOpen(false)}
+        regionSlug={region.slug}
+        regionName={region.name}
+        spotSlug={spot.slug}
+        spotName={spot.name}
+      />
     </div>
   );
 }

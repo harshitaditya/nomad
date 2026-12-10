@@ -1,38 +1,50 @@
-# Nomad — Explore India's Diversity, Hidden Gems & Routes
+# Nomad — Explore India's Diversity, Hidden Gems & Live Routes
 
-**Nomad** connects travel discovery with real-world connectivity across India. Enter any supported city, village, or region in India to explore both **Must-Visit Icons** and **Hidden Gems**, and jump directly from each spot to its **nearest railway station, train connectivity, state bus routes, and step-by-step travel guide**.
+**Nomad** connects offbeat Indian travel discovery with real-world connectivity. Enter any supported city, village, or region in India to explore both **Must-Visit Landmarks** and **Hidden Gems**, and click any place to inspect its **live train availability, nearest railhead, State RTC bus routes, and step-by-step directions**.
 
 ## Features
 
 - **Animated Travel Landing Page:** Explains the story and mission behind **Nomad**—celebrating India's cultural diversity, crafts, mountains, ghats, and heritage while solving last-mile transport confusion.
-- **Place Explorer:** Search by Indian city, state, region, or individual attraction name, and filter between **Must Visit**, **Hidden Places**, and travel vibes.
-- **Dedicated Per-Spot Route Pages:** Every listed place links directly to its own route view (`/places/:regionSlug/:spotSlug`) with:
-  - **Train Connectivity:** Nearest railhead (with station code & distance), major alternative junctions, verified train numbers/routes/frequencies, last-mile instructions, and direct links to **NTES** and **IRCTC**.
-  - **Bus Connectivity:** Nearest bus stand/hub, State RTC & local feeder bus options, and direct links to official **State RTC** portals and **IRCTC Bus**.
-  - **Step-by-Step How to Go:** Clear sequential journey guide from your arrival hub right up to the spot.
-- **Day & Dusk Theme Toggle:** Adaptive warm sandstone light mode and deep indigo night mode.
+- **Interactive India Explorer:** Search by city, state, station code, or spot name across **8 regions and 30 curated places**, filtered by **Must Visit**, **Hidden Places**, and travel vibes.
+- **Hybrid Live Train Engine (`server/index.mjs` + RailCore + Supabase):**
+  - **Trains Between Stations** (`/api/trains/between`) with 24-hour Supabase caching (and in-memory fallback) to conserve API credits.
+  - **Live Seat Availability** (`/api/trains/availability`) with 10-minute caching, fare, and confirmation probability.
+  - Automatic fallback to verified baseline schedules + direct **NTES**, **IRCTC**, and **State RTC** portal links.
+- **Updatable Bus Schedules & Community Submissions:** Travelers can submit updated local bus timings or new hidden places (`/api/community/submit`) stored in Supabase as `pending` for review.
+- **Day & Dusk Theme Toggle:** Warm sandstone day theme and deep indigo dusk theme.
 
 ## Tech Stack
 
-- **React 18** + **TypeScript**
-- **Vite**
-- **Tailwind CSS**
-- **React Router DOM** (`HashRouter`)
-- **Lucide React**
+- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, React Router (`HashRouter`), Lucide React
+- **Backend:** Node.js + Express (`server/index.mjs`) serving both `/api/*` and built Vite assets
+- **Database & Cache:** Supabase PostgreSQL (`@supabase/supabase-js`)
+- **Live Rail Data:** RailCore (`ir.railcore.tech/v1`) or RapidAPI adapter (`RAIL_API_PROVIDER`)
+- **Hosting:** Railway
 
-## Data Accuracy Note
+## Environment Variables
 
-All included regions, distances, station codes, and train numbers/routes in `src/data/indiaPlaces.ts` are verified against Indian Railways records. Because train timings, seasonal specials, and local bus schedules change dynamically, every route page includes direct links to **NTES** (`enquiry.indianrail.gov.in`), **IRCTC** (`irctc.co.in`), and official **State RTC** portals for live status verification.
+Configure these in **Railway Variables** (or local `.env`, see `.env.example`):
 
-## Getting Started
+- `SUPABASE_URL` — Supabase Project URL
+- `SUPABASE_SECRET_KEY` — Server-side Secret key (`sb_secret_...` or `service_role`)
+- `RAIL_API_PROVIDER` — `railcore` (default) or `rapidapi`
+- `RAIL_API_KEY` — Your RailCore or RapidAPI key
+- `RAIL_API_HOST` — Only required when `RAIL_API_PROVIDER=rapidapi`
+
+## Supabase Setup
+
+Run `supabase/schema.sql` once in your **Supabase Dashboard → SQL Editor** to create:
+- `train_route_cache`
+- `seat_availability_cache`
+- `bus_schedules`
+- `community_submissions`
+
+## Local Development
 
 ```bash
 npm install
-npm run dev
-```
-
-Build for production:
-
-```bash
 npm run build
+npm start
 ```
+
+Or run frontend + backend in separate terminals during development (`npm run dev` and `npm run server`).
