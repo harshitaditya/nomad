@@ -1,22 +1,27 @@
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Bus,
   Calendar,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   ExternalLink,
   Gem,
   Info,
   MapPin,
-  Navigation,
   PlusCircle,
   Route,
+  Search,
   Sparkles,
   Star,
   TrainFront,
+  Utensils,
+  X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { LiveTrainChecker } from '../components/LiveTrainChecker';
 import { SuggestUpdateModal } from '../components/SuggestUpdateModal';
 import { OFFICIAL_RAIL_PORTALS, findRegionAndSpot } from '../data/indiaPlaces';
@@ -33,10 +38,31 @@ interface DynamicBusSchedule {
   updated_at: string;
 }
 
+interface DynamicVisualPayload {
+  heroImage: string | null;
+  gallery: Array<{ url: string; caption: string }>;
+  about: {
+    overview: string[];
+    heritageAndCraft: string;
+    cuisine: string;
+    etiquette: string[];
+  };
+  quickFacts: {
+    cultureHighlight: string;
+  };
+}
+
 export function SpotRoutePage() {
   const { regionSlug, spotSlug } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  const [topSearch, setTopSearch] = useState('');
   const [dynamicBuses, setDynamicBuses] = useState<DynamicBusSchedule[]>([]);
+  const [visualData, setVisualData] = useState<DynamicVisualPayload | null>(null);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [suggestOpen, setSuggestOpen] = useState(false);
 
   const rawTab = searchParams.get('tab');
@@ -46,6 +72,9 @@ export function SpotRoutePage() {
   const result = findRegionAndSpot(regionSlug, spotSlug);
 
   useEffect(() => {
+    setHeroImgFailed(false);
+    setFailedImages({});
+    setLightboxIndex(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [regionSlug, spotSlug]);
 
@@ -67,12 +96,70 @@ export function SpotRoutePage() {
     };
   }, [regionSlug, spotSlug]);
 
+  // Enrich curated spot with real Hero Photo, Gallery, Local Cuisine & Cultural Etiquette (Jaipur structure)
+  useEffect(() => {
+    if (!result) return;
+    let active = true;
+    setVisualData(null);
+
+    const spotQuery = result.spot.name;
+    const regionQuery = result.region.name;
+
+    fetch(`/api/destination?q=${encodeURIComponent(spotQuery)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then(async (json) => {
+        if (!active) return;
+        const dest = json?.destination;
+        if (dest && (dest.heroImage || (Array.isArray(dest.gallery) && dest.gallery.length > 0))) {
+          setVisualData({
+            heroImage: dest.heroImage || null,
+            gallery: Array.isArray(dest.gallery) ? dest.gallery : [],
+            about: dest.about,
+            quickFacts: dest.quickFacts,
+          });
+          return;
+        }
+        // Fallback to parent region query if spot name alone had no Wikimedia images
+        const regRes = await fetch(`/api/destination?q=${encodeURIComponent(regionQuery)}`);
+        const regJson = regRes.ok ? await regRes.json() : null;
+        if (active && regJson?.destination) {
+          setVisualData({
+            heroImage: regJson.destination.heroImage || null,
+            gallery: Array.isArray(regJson.destination.gallery) ? regJson.destination.gallery : [],
+            about: regJson.destination.about,
+            quickFacts: regJson.destination.quickFacts,
+          });
+        }
+      })
+      .catch(() => {
+        if (active) setVisualData(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [result?.region.name, result?.spot.name]);
+
+  const validGallery = (visualData?.gallery || []).filter((g) => g.url && !failedImages[g.url]);
+
+  useEffect(() => {
+    if (lightboxIndex === null || validGallery.length === 0) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxIndex(null);
+      else if (e.key === 'ArrowRight') setLightboxIndex((prev) => (prev === null ? null : (prev + 1) % validGallery.length));
+      else if (e.key === 'ArrowLeft')
+        setLightboxIndex((prev) => (prev === null ? null : (prev - 1 + validGallery.length) % validGallery.length));
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [lightboxIndex, validGallery.length]);
+
   if (!result) {
     return (
       <div className="rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-8 text-center space-y-4">
         <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">Place not found</h1>
         <p className="text-sm text-slate-600 dark:text-slate-300">
-          We couldn&rsquo;t find that destination route. Head back to explore verified places across India.
+          We couldn&rsquo;t find that destination route. Head back to explore places across India.
         </p>
         <Link
           to="/"
@@ -96,114 +183,311 @@ export function SpotRoutePage() {
     setSearchParams(next, { replace: true });
   };
 
-  return (
-    <div className="space-y-7 anim-fade-up">
-      {/* Top Breadcrumb & Back */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-indigoNight-900 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 hover:border-terracotta-500 transition"
-        >
-          <ArrowLeft className="w-4 h-4 text-terracotta-500" />
-          <span>Back to all places in {region.name}</span>
-        </Link>
+  const jumpToConnectivity = (tab: RouteTab) => {
+    setTab(tab);
+    document.getElementById('connectivity-hub')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
-        <div className="text-xs text-slate-500 dark:text-slate-400">
-          {region.state} &bull; {region.zone} India
+  const handleTopSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = topSearch.trim();
+    if (!cleaned) return;
+    navigate(`/destination/${encodeURIComponent(cleaned)}`);
+  };
+
+  const markImageFailed = (url: string) => {
+    setFailedImages((prev) => ({ ...prev, [url]: true }));
+  };
+
+  return (
+    <div className="space-y-8 anim-fade-up">
+      {/* Top Action & Search Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-indigoNight-900 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 hover:border-terracotta-500 transition"
+          >
+            <ArrowLeft className="w-4 h-4 text-terracotta-500" />
+            <span>Back to Nomad</span>
+          </Link>
+          <Link
+            to={`/destination/${encodeURIComponent(region.name)}`}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-indigoNight-900 text-xs font-semibold text-peacock-600 dark:text-teal-300 hover:border-peacock-500 transition"
+          >
+            <span>Explore Full {region.name} Guide</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
+
+        <form onSubmit={handleTopSearchSubmit} className="flex items-center gap-2 w-full sm:w-auto sm:min-w-[300px]">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={topSearch}
+              onChange={(e) => setTopSearch(e.target.value)}
+              placeholder="Search any place in India..."
+              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-indigoNight-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-terracotta-500"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs sm:text-sm font-semibold transition cursor-pointer shrink-0"
+          >
+            Go
+          </button>
+        </form>
       </div>
 
-      {/* Hero Spot Header */}
-      <section
-        className={`rounded-3xl border border-sand-200 dark:border-slate-800 bg-gradient-to-br ${region.accentGradient} bg-white dark:bg-indigoNight-900 p-6 sm:p-8 space-y-6 shadow-sm`}
-      >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-8 space-y-4">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span
-                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-semibold ${
-                  isHidden ? 'bg-peacock-500 text-white' : 'bg-terracotta-500 text-white'
-                }`}
-              >
-                {isHidden ? <Gem className="w-3.5 h-3.5" /> : <Star className="w-3.5 h-3.5" />}
-                <span>{isHidden ? 'Hidden Gem' : 'Must Visit'}</span>
-              </span>
-              <span className="px-3 py-1 rounded-full border border-sand-300 dark:border-slate-700 bg-white/80 dark:bg-slate-950/70 font-medium text-slate-700 dark:text-slate-200">
-                {spot.vibe}
-              </span>
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-sand-300 dark:border-slate-700 bg-white/80 dark:bg-slate-950/70 font-medium text-slate-700 dark:text-slate-200">
-                <Calendar className="w-3.5 h-3.5 text-terracotta-500" />
-                <span>Best: {spot.bestTime}</span>
-              </span>
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-sand-300 dark:border-slate-700 bg-white/80 dark:bg-slate-950/70 font-medium text-slate-700 dark:text-slate-200">
-                <Clock className="w-3.5 h-3.5 text-peacock-500" />
-                <span>Spend: {spot.idealTime}</span>
-              </span>
-            </div>
+      {/* SECTION 1: FULL-BLEED CULTURAL HERO BANNER (Jaipur Structure) */}
+      <section className="relative overflow-hidden rounded-3xl border border-sand-200 dark:border-slate-800 min-h-[340px] sm:min-h-[410px] flex flex-col justify-between shadow-md bg-gradient-to-br from-slate-900 via-terracotta-700 to-indigoNight-950">
+        {visualData?.heroImage && !heroImgFailed && (
+          <img
+            src={visualData.heroImage}
+            alt={`${spot.name}, ${region.state}`}
+            referrerPolicy="no-referrer"
+            onError={() => setHeroImgFailed(true)}
+            className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 hover:scale-[1.02]"
+          />
+        )}
 
-            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white">
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/50 to-slate-950/30" />
+
+        <div className="relative z-10 p-5 sm:p-7 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-950/65 backdrop-blur-md border border-white/20 font-semibold text-amber-200">
+              <MapPin className="w-3.5 h-3.5 text-terracotta-400" />
+              <span>
+                {region.name}, {region.state} &bull; {region.zone} India
+              </span>
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-semibold ${
+                isHidden ? 'bg-peacock-500 text-white' : 'bg-terracotta-500 text-white'
+              }`}
+            >
+              {isHidden ? <Gem className="w-3.5 h-3.5" /> : <Star className="w-3.5 h-3.5" />}
+              <span>{isHidden ? 'Hidden Gem' : 'Must Visit'}</span>
+            </span>
+            <span className="px-3 py-1 rounded-full bg-slate-950/65 backdrop-blur-md border border-white/20 text-white font-medium">
+              {spot.vibe}
+            </span>
+          </div>
+        </div>
+
+        <div className="relative z-10 p-5 sm:p-8 space-y-4">
+          <div className="max-w-3xl space-y-2.5">
+            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-white drop-shadow-sm">
               {spot.name}
             </h1>
+            <p className="text-sm sm:text-base text-slate-100/95 leading-relaxed max-w-2xl">{spot.summary}</p>
+          </div>
 
-            <p className="text-sm sm:text-base text-slate-700 dark:text-slate-200 leading-relaxed">{spot.summary}</p>
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => jumpToConnectivity('train')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
+            >
+              <TrainFront className="w-4 h-4" />
+              <span>Trains ({spot.train.stationCode})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpToConnectivity('bus')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-peacock-500 hover:bg-peacock-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
+            >
+              <Bus className="w-4 h-4" />
+              <span>State Buses</span>
+            </button>
+            {validGallery.length > 0 && (
+              <a
+                href="#photo-gallery"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white text-xs sm:text-sm font-semibold transition"
+              >
+                <Camera className="w-4 h-4" />
+                <span>View {validGallery.length} Photos</span>
+              </a>
+            )}
+          </div>
+        </div>
+      </section>
 
-            <div className="rounded-2xl border border-sand-300/80 dark:border-slate-700 bg-white/85 dark:bg-slate-950/70 p-4 flex items-start gap-3">
-              <Sparkles className="w-5 h-5 text-terracotta-500 shrink-0 mt-0.5" />
-              <div className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                <strong className="text-slate-900 dark:text-white">Why it reflects India&rsquo;s diversity &amp; tradition: </strong>
-                {spot.culturalNote}
+      {/* SECTION 2: STRUCTURED 4-COLUMN QUICK FACTS STRIP */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 space-y-1.5 shadow-sm">
+          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Culture &amp; Heritage</span>
+          </div>
+          <div className="text-sm font-semibold text-slate-900 dark:text-white leading-snug">
+            {visualData?.quickFacts?.cultureHighlight || region.traditionHighlight}
+          </div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">Regional tradition of {region.state}</div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => jumpToConnectivity('train')}
+          className="text-left rounded-2xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 space-y-1.5 shadow-sm hover:border-terracotta-500 transition cursor-pointer"
+        >
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400">
+            <span className="inline-flex items-center gap-1.5">
+              <TrainFront className="w-3.5 h-3.5" />
+              <span>Nearest Railhead</span>
+            </span>
+            <span className="font-mono px-2 py-0.5 rounded bg-peacock-500/15 text-peacock-600 dark:text-teal-300">
+              {spot.train.stationCode}
+            </span>
+          </div>
+          <div className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
+            {spot.train.nearestStation}
+          </div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">{spot.distanceFromHub}</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => jumpToConnectivity('bus')}
+          className="text-left rounded-2xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 space-y-1.5 shadow-sm hover:border-peacock-500 transition cursor-pointer"
+        >
+          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
+            <Bus className="w-3.5 h-3.5" />
+            <span>Bus &amp; Road Access</span>
+          </div>
+          <div className="text-sm font-bold text-slate-900 dark:text-white leading-snug">{spot.bus.nearestStand}</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">{spot.bus.officialPortalName}</div>
+        </button>
+
+        <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 space-y-1.5 shadow-sm">
+          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400">
+            <Calendar className="w-3.5 h-3.5" />
+            <span>Best Time to Visit</span>
+          </div>
+          <div className="text-sm font-bold text-slate-900 dark:text-white leading-snug">{spot.bestTime}</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+            <Clock className="w-3 h-3" />
+            <span>Spend: {spot.idealTime}</span>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 3: 2-COLUMN ABOUT, CULTURAL IDENTITY, CUISINE & ETIQUETTE */}
+      <section className="rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-6 sm:p-8 shadow-sm">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
+          <div className="lg:col-span-7 space-y-4">
+            <div className="space-y-1">
+              <div className="text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
+                History, Diversity &amp; Local Story
               </div>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+                About &amp; Culture of {spot.name}
+              </h2>
+            </div>
+
+            <div className="space-y-3 text-sm sm:text-base text-slate-700 dark:text-slate-300 leading-relaxed">
+              <p>{spot.summary}</p>
+              <p>{region.description}</p>
+            </div>
+
+            <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 space-y-1.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Why it reflects India&rsquo;s diversity &amp; tradition</span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{spot.culturalNote}</p>
             </div>
           </div>
 
-          {/* Animated Journey Snapshot Card */}
-          <div className="lg:col-span-4 rounded-2xl border border-sand-300 dark:border-slate-700 bg-white/90 dark:bg-slate-950/85 p-5 space-y-4">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1">
-                <Navigation className="w-3.5 h-3.5 text-terracotta-500" />
-                Route from {origin}
-              </span>
-              <span className="font-mono text-peacock-600 dark:text-teal-400">{spot.train.stationCode}</span>
+          <div className="lg:col-span-5 space-y-4">
+            <div className="rounded-2xl border border-terracotta-500/25 bg-gradient-to-br from-amber-50/80 to-sand-50 dark:from-slate-950 dark:to-slate-900 p-5 space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
+                <Utensils className="w-4 h-4" />
+                <span>Local Cuisine &amp; Specialties ({region.state})</span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                {visualData?.about?.cuisine || region.traditionHighlight}
+              </p>
             </div>
 
-            <svg viewBox="0 0 240 62" className="w-full h-16" aria-hidden="true">
-              <line x1="20" y1="28" x2="220" y2="28" stroke="#d95d24" strokeWidth="2.5" className="anim-dash" />
-              <circle cx="20" cy="28" r="5.5" fill="#d95d24" />
-              <circle cx="120" cy="28" r="5.5" fill="#d97706" />
-              <circle cx="220" cy="28" r="6.5" fill="#0f766e" />
-              <text x="12" y="50" fontSize="12" fontWeight="600" fill="#64748b">
-                Start
-              </text>
-              <text x="104" y="50" fontSize="12" fontWeight="600" fill="#64748b">
-                {spot.train.stationCode}
-              </text>
-              <text x="192" y="50" fontSize="12" fontWeight="700" fill="#0f766e">
-                Spot
-              </text>
-            </svg>
-
-            <div className="space-y-2 text-xs pt-1 border-t border-sand-200 dark:border-slate-800">
-              <div className="flex items-start gap-2">
-                <TrainFront className="w-4 h-4 text-terracotta-500 shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-semibold text-slate-900 dark:text-white">{spot.train.nearestStation}</div>
-                  <div className="text-slate-500 dark:text-slate-400">{spot.distanceFromHub}</div>
-                </div>
+            <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-5 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400">
+                <Info className="w-4 h-4" />
+                <span>Cultural Etiquette &amp; Travel Customs</span>
               </div>
-              <div className="flex items-start gap-2">
-                <Bus className="w-4 h-4 text-peacock-500 shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-semibold text-slate-900 dark:text-white">{spot.bus.nearestStand}</div>
-                  <div className="text-slate-500 dark:text-slate-400">{spot.bus.officialPortalName}</div>
-                </div>
-              </div>
+              <ul className="space-y-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+                {(visualData?.about?.etiquette?.length
+                  ? visualData.about.etiquette
+                  : [
+                      'Carry drinking water and cash for village routes or local handicrafts.',
+                      'Respect local heritage rules, photography signs, and quiet prayer spaces.',
+                      spot.bus.localTip,
+                    ]
+                ).map((rule, idx) => (
+                  <li key={idx} className="flex items-start gap-2.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-terracotta-500 shrink-0 mt-1.5" />
+                    <span>{rule}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Main Connectivity Tabs: Train | Bus | Step-by-Step */}
-      <section className="rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-5 sm:p-8 space-y-6 shadow-sm">
+      {/* SECTION 4: PHOTO GALLERY WITH LIGHTBOX */}
+      {validGallery.length > 0 && (
+        <section
+          id="photo-gallery"
+          className="scroll-mt-20 rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-6 sm:p-8 space-y-5 shadow-sm"
+        >
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400">
+              <Camera className="w-3.5 h-3.5" />
+              <span>Visual Showcase</span>
+            </div>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+              Photo Gallery of {spot.name}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              Real photographs from Wikimedia Commons &amp; Wikipedia. Click any photo to enlarge.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+            {validGallery.map((photo, idx) => (
+              <button
+                key={photo.url}
+                type="button"
+                onClick={() => setLightboxIndex(idx)}
+                className="group relative aspect-[4/3] overflow-hidden rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-100 dark:bg-slate-950 text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-terracotta-500"
+              >
+                <img
+                  src={photo.url}
+                  alt={photo.caption}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  onError={() => markImageFailed(photo.url)}
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-transparent opacity-80 group-hover:opacity-95 transition" />
+                <div className="absolute bottom-0 left-0 right-0 p-2.5 sm:p-3">
+                  <p className="text-[11px] sm:text-xs font-medium text-white line-clamp-2 leading-snug">
+                    {photo.caption}
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* SECTION 5: CONNECTIVITY HUB (Train | Bus | Step-by-Step) */}
+      <section
+        id="connectivity-hub"
+        className="scroll-mt-20 rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-5 sm:p-8 space-y-6 shadow-sm"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sand-200 dark:border-slate-800 pb-4">
           <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap text-xs sm:text-sm">
             <button
@@ -259,12 +543,17 @@ export function SpotRoutePage() {
         {/* TAB 1: TRAIN CONNECTIVITY */}
         {activeTab === 'train' && (
           <div className="space-y-6 anim-fade-up">
-            {/* Live RailCore + Supabase Cached Search */}
-            <LiveTrainChecker stationCodeRaw={spot.train.stationCode} spotName={spot.name} />
+            <LiveTrainChecker
+              key={`${region.slug}-${spot.slug}`}
+              stationCodeRaw={spot.train.stationCode}
+              spotName={spot.name}
+            />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 space-y-1">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Primary Nearest Railway Station</div>
+                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Primary Nearest Railway Station
+                </div>
                 <div className="text-base font-bold text-slate-900 dark:text-white">
                   {spot.train.nearestStation} ({spot.train.stationCode})
                 </div>
@@ -272,8 +561,12 @@ export function SpotRoutePage() {
               </div>
 
               <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 space-y-1">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Alternative / Nearby Major Junction</div>
-                <div className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">{spot.train.alternateHub}</div>
+                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Alternative / Nearby Major Junction
+                </div>
+                <div className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+                  {spot.train.alternateHub}
+                </div>
               </div>
             </div>
 
@@ -475,15 +768,23 @@ export function SpotRoutePage() {
         )}
       </section>
 
-      {/* Explore Other Places in the Same Region */}
+      {/* SECTION 6: OTHER PLACES TO VISIT AROUND THIS REGION */}
       {otherPlaces.length > 0 && (
-        <section className="rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-5 sm:p-6 space-y-4">
+        <section className="rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-6 sm:p-8 space-y-4 shadow-sm">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-              Other places to visit around {region.name}
-            </h2>
-            <Link to="/" className="text-xs font-semibold text-terracotta-600 dark:text-amber-400 hover:underline">
-              Explore all regions
+            <div>
+              <div className="text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
+                Must Visit &amp; Hidden Attractions
+              </div>
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
+                Other places to visit around {region.name}
+              </h2>
+            </div>
+            <Link
+              to={`/destination/${encodeURIComponent(region.name)}`}
+              className="text-xs font-semibold text-terracotta-600 dark:text-amber-400 hover:underline"
+            >
+              Open Full {region.name} Guide &rarr;
             </Link>
           </div>
 
@@ -516,7 +817,69 @@ export function SpotRoutePage() {
         </section>
       )}
 
+      {/* PHOTO GALLERY LIGHTBOX MODAL */}
+      {lightboxIndex !== null && validGallery[lightboxIndex] && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setLightboxIndex(null)}
+        >
+          <div
+            className="relative max-w-4xl w-full rounded-3xl overflow-hidden bg-slate-900 border border-slate-700 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 text-xs text-slate-300">
+              <span className="font-semibold">
+                {spot.name} Gallery &bull; {lightboxIndex + 1} / {validGallery.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(null)}
+                aria-label="Close photo lightbox"
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="relative bg-black flex items-center justify-center max-h-[72vh]">
+              <img
+                src={validGallery[lightboxIndex].url}
+                alt={validGallery[lightboxIndex].caption}
+                referrerPolicy="no-referrer"
+                className="max-h-[72vh] w-auto max-w-full object-contain"
+              />
+
+              {validGallery.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setLightboxIndex((lightboxIndex - 1 + validGallery.length) % validGallery.length)}
+                    aria-label="Previous photo"
+                    className="absolute left-3 p-2.5 rounded-full bg-slate-950/70 hover:bg-terracotta-500 text-white transition cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLightboxIndex((lightboxIndex + 1) % validGallery.length)}
+                    aria-label="Next photo"
+                    className="absolute right-3 p-2.5 rounded-full bg-slate-950/70 hover:bg-terracotta-500 text-white transition cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            <div className="px-5 py-3.5 text-xs sm:text-sm text-slate-200 bg-slate-900">
+              {validGallery[lightboxIndex].caption}
+            </div>
+          </div>
+        </div>
+      )}
+
       <SuggestUpdateModal
+        key={`${region.slug}-${spot.slug}`}
         open={suggestOpen}
         onClose={() => setSuggestOpen(false)}
         regionSlug={region.slug}

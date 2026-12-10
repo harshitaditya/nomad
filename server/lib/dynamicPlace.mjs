@@ -4,16 +4,20 @@ import { searchStationsByName } from './railClient.mjs';
 const WIKI_USER_AGENT = 'NomadIndiaTravel/1.0 (https://nomad-production-9a414f1d.up.railway.app)';
 
 const CURATED_HINTS = {
+  // Curated 8 Regions & Sub-spots
   hampi: { stationCode: 'HPT', stationName: 'Hosapete Junction', dist: '13 km', state: 'Karnataka', regionSlug: 'hampi' },
   hosapete: { stationCode: 'HPT', stationName: 'Hosapete Junction', dist: 'City Center', state: 'Karnataka', regionSlug: 'hampi' },
   anegundi: { stationCode: 'HPT', stationName: 'Hosapete Junction', dist: '18 km', state: 'Karnataka', regionSlug: 'hampi' },
   meghalaya: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '95 km to Shillong', state: 'Meghalaya', regionSlug: 'meghalaya' },
   shillong: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '95 km', state: 'Meghalaya', regionSlug: 'meghalaya' },
+  cherrapunji: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '148 km', state: 'Meghalaya', regionSlug: 'meghalaya' },
+  sohra: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '148 km', state: 'Meghalaya', regionSlug: 'meghalaya' },
   mawlynnong: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '170 km', state: 'Meghalaya', regionSlug: 'meghalaya' },
   dawki: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '175 km', state: 'Meghalaya', regionSlug: 'meghalaya' },
   spiti: { stationCode: 'CDG', stationName: 'Chandigarh / Shimla (SML)', dist: 'Mountain Highway via Kinnaur', state: 'Himachal Pradesh', regionSlug: 'spiti' },
   kaza: { stationCode: 'CDG', stationName: 'Chandigarh / Shimla (SML)', dist: 'Mountain Highway via Kinnaur', state: 'Himachal Pradesh', regionSlug: 'spiti' },
   varanasi: { stationCode: 'BSB', stationName: 'Varanasi Junction / Banaras (BNRS)', dist: 'City Center', state: 'Uttar Pradesh', regionSlug: 'varanasi' },
+  kashi: { stationCode: 'BSB', stationName: 'Varanasi Junction / Banaras (BNRS)', dist: 'City Center', state: 'Uttar Pradesh', regionSlug: 'varanasi' },
   chunar: { stationCode: 'CAR', stationName: 'Chunar Junction', dist: '2.5 km', state: 'Uttar Pradesh', regionSlug: 'varanasi' },
   udaipur: { stationCode: 'UDZ', stationName: 'Udaipur City', dist: 'City Center', state: 'Rajasthan', regionSlug: 'udaipur' },
   kumbhalgarh: { stationCode: 'FA', stationName: 'Falna / Udaipur (UDZ)', dist: '70–84 km', state: 'Rajasthan', regionSlug: 'udaipur' },
@@ -26,21 +30,84 @@ const CURATED_HINTS = {
   puri: { stationCode: 'PURI', stationName: 'Puri Railway Station', dist: 'City Center', state: 'Odisha', regionSlug: 'puri' },
   konark: { stationCode: 'PURI', stationName: 'Puri Railway Station', dist: '35 km', state: 'Odisha', regionSlug: 'puri' },
   raghurajpur: { stationCode: 'PURI', stationName: 'Puri Railway Station', dist: '12 km', state: 'Odisha', regionSlug: 'puri' },
+
+  // Major Pan-India Hubs, Hill Stations & Heritage Towns
   manali: { stationCode: 'CDG', stationName: 'Chandigarh Jn / Joginder Nagar (JDNX)', dist: '~145 km (JDNX) / ~300 km (CDG)', state: 'Himachal Pradesh', regionSlug: null },
-  munnar: { stationCode: 'AWY', stationName: 'Aluva / Ernakulam Jn (ERN)', dist: '110–125 km', state: 'Kerala', regionSlug: null },
-  coorg: { stationCode: 'MYS', stationName: 'Mysuru Junction', dist: '118 km to Madikeri', state: 'Karnataka', regionSlug: null },
-  madikeri: { stationCode: 'MYS', stationName: 'Mysuru Junction', dist: '118 km', state: 'Karnataka', regionSlug: null },
+  shimla: { stationCode: 'SML', stationName: 'Shimla / Kalka Heritage Line (KLK)', dist: 'City Center / 96 km via Toy Train', state: 'Himachal Pradesh', regionSlug: null },
+  dharamshala: { stationCode: 'PTKC', stationName: 'Pathankot Cantt (PTKC)', dist: '85 km', state: 'Himachal Pradesh', regionSlug: null },
+  mcleodganj: { stationCode: 'PTKC', stationName: 'Pathankot Cantt (PTKC)', dist: '90 km', state: 'Himachal Pradesh', regionSlug: null },
+  kasol: { stationCode: 'CDG', stationName: 'Chandigarh Jn (CDG) / Bhuntar', dist: '~260 km via Mandi–Bhuntar', state: 'Himachal Pradesh', regionSlug: null },
+  dalhousie: { stationCode: 'PTK', stationName: 'Pathankot Junction (PTK)', dist: '80 km', state: 'Himachal Pradesh', regionSlug: null },
+  leh: { stationCode: 'CDG', stationName: 'Chandigarh / Jammu Tawi (JAT)', dist: 'Himalayan Highway / Leh Airport', state: 'Ladakh', regionSlug: null },
+  srinagar: { stationCode: 'SVDK', stationName: 'SMVD Katra / Jammu Tawi (JAT)', dist: 'Kashmir NH-44 / Banihal', state: 'Jammu and Kashmir', regionSlug: null },
+  gulmarg: { stationCode: 'SVDK', stationName: 'Jammu Tawi / Baramulla', dist: '50 km from Srinagar', state: 'Jammu and Kashmir', regionSlug: null },
+  amritsar: { stationCode: 'ASR', stationName: 'Amritsar Junction', dist: 'City Center', state: 'Punjab', regionSlug: null },
+  nainital: { stationCode: 'KGM', stationName: 'Kathgodam Railway Station', dist: '35 km', state: 'Uttarakhand', regionSlug: null },
+  mussoorie: { stationCode: 'DDN', stationName: 'Dehradun Terminal', dist: '35 km', state: 'Uttarakhand', regionSlug: null },
   rishikesh: { stationCode: 'RKSH', stationName: 'Yog Nagari Rishikesh / Haridwar (HW)', dist: 'City / 24 km', state: 'Uttarakhand', regionSlug: null },
-  tawang: { stationCode: 'RNY', stationName: 'Rangiya Jn / Guwahati (GHY)', dist: 'Hill route via Tezpur', state: 'Arunachal Pradesh', regionSlug: null },
-  leh: { stationCode: 'CDG', stationName: 'Chandigarh / Jammu Tawi (JAT)', dist: 'Himalayan Highway', state: 'Ladakh', regionSlug: null },
-  darjeeling: { stationCode: 'NJP', stationName: 'New Jalpaiguri (NJP) / Darjeeling (DJ)', dist: '72 km (NJP)', state: 'West Bengal', regionSlug: null },
-  gangtok: { stationCode: 'NJP', stationName: 'New Jalpaiguri Junction', dist: '120 km', state: 'Sikkim', regionSlug: null },
-  ziro: { stationCode: 'NHLN', stationName: 'Naharlagun Railway Station', dist: '100 km', state: 'Arunachal Pradesh', regionSlug: null },
-  jaisalmer: { stationCode: 'JSM', stationName: 'Jaisalmer Railway Station', dist: 'City Center', state: 'Rajasthan', regionSlug: null },
+  haridwar: { stationCode: 'HW', stationName: 'Haridwar Junction', dist: 'City Center', state: 'Uttarakhand', regionSlug: null },
+  auli: { stationCode: 'RKSH', stationName: 'Rishikesh (RKSH) / Haridwar (HW)', dist: 'Mountain Highway via Joshimath', state: 'Uttarakhand', regionSlug: null },
   jaipur: { stationCode: 'JP', stationName: 'Jaipur Junction', dist: 'City Center', state: 'Rajasthan', regionSlug: null },
-  gokarna: { stationCode: 'GOK', stationName: 'Gokarna Road / Kumta (KT)', dist: '10 km', state: 'Karnataka', regionSlug: null },
+  jodhpur: { stationCode: 'JU', stationName: 'Jodhpur Junction', dist: 'City Center', state: 'Rajasthan', regionSlug: null },
+  jaisalmer: { stationCode: 'JSM', stationName: 'Jaisalmer Railway Station', dist: 'City Center', state: 'Rajasthan', regionSlug: null },
+  bikaner: { stationCode: 'BKN', stationName: 'Bikaner Junction', dist: 'City Center', state: 'Rajasthan', regionSlug: null },
+  pushkar: { stationCode: 'AII', stationName: 'Ajmer Junction', dist: '15 km', state: 'Rajasthan', regionSlug: null },
+  mountabu: { stationCode: 'ABR', stationName: 'Abu Road Railway Station', dist: '28 km', state: 'Rajasthan', regionSlug: null },
+  'mount abu': { stationCode: 'ABR', stationName: 'Abu Road Railway Station', dist: '28 km', state: 'Rajasthan', regionSlug: null },
+  agra: { stationCode: 'AGC', stationName: 'Agra Cantt / Agra Fort (AF)', dist: 'City Center', state: 'Uttar Pradesh', regionSlug: null },
+  ayodhya: { stationCode: 'AY', stationName: 'Ayodhya Dham Junction', dist: 'City Center', state: 'Uttar Pradesh', regionSlug: null },
+  mathura: { stationCode: 'MTJ', stationName: 'Mathura Junction', dist: 'City Center', state: 'Uttar Pradesh', regionSlug: null },
+  vrindavan: { stationCode: 'MTJ', stationName: 'Mathura Junction', dist: '14 km', state: 'Uttar Pradesh', regionSlug: null },
+  lucknow: { stationCode: 'LKO', stationName: 'Lucknow Charbagh NR', dist: 'City Center', state: 'Uttar Pradesh', regionSlug: null },
+  prayagraj: { stationCode: 'PRYJ', stationName: 'Prayagraj Junction', dist: 'City Center', state: 'Uttar Pradesh', regionSlug: null },
+  sanchi: { stationCode: 'SCI', stationName: 'Sanchi / Bhopal Jn (BPL)', dist: '1 km / 46 km', state: 'Madhya Pradesh', regionSlug: null },
+  pachmarhi: { stationCode: 'PPI', stationName: 'Pipariya Railway Station', dist: '52 km', state: 'Madhya Pradesh', regionSlug: null },
+  ujjain: { stationCode: 'UJN', stationName: 'Ujjain Junction', dist: 'City Center', state: 'Madhya Pradesh', regionSlug: null },
+  indore: { stationCode: 'INDB', stationName: 'Indore Junction', dist: 'City Center', state: 'Madhya Pradesh', regionSlug: null },
+  goa: { stationCode: 'MAO', stationName: 'Madgaon Jn (MAO) / Thivim (THVM)', dist: 'North & South Goa Rail Hubs', state: 'Goa', regionSlug: null },
+  panaji: { stationCode: 'KRMI', stationName: 'Karmali / Thivim Railway Station', dist: '12 km', state: 'Goa', regionSlug: null },
+  lonavala: { stationCode: 'LNL', stationName: 'Lonavala Railway Station', dist: 'City Center', state: 'Maharashtra', regionSlug: null },
+  mahabaleshwar: { stationCode: 'WTR', stationName: 'Wathar / Satara (STR) / Pune (PUNE)', dist: '60–120 km', state: 'Maharashtra', regionSlug: null },
+  ajanta: { stationCode: 'JL', stationName: 'Jalgaon Junction / Aurangabad (AWB)', dist: '58 km / 100 km', state: 'Maharashtra', regionSlug: null },
+  ellora: { stationCode: 'AWB', stationName: 'Aurangabad (Chhatrapati Sambhajinagar)', dist: '29 km', state: 'Maharashtra', regionSlug: null },
+  nashik: { stationCode: 'NK', stationName: 'Nashik Road', dist: '9 km', state: 'Maharashtra', regionSlug: null },
+  munnar: { stationCode: 'AWY', stationName: 'Aluva / Ernakulam Jn (ERN)', dist: '110–125 km', state: 'Kerala', regionSlug: null },
+  kochi: { stationCode: 'ERS', stationName: 'Ernakulam Junction', dist: 'City Center', state: 'Kerala', regionSlug: null },
+  alleppey: { stationCode: 'ALLP', stationName: 'Alappuzha Railway Station', dist: 'City Center', state: 'Kerala', regionSlug: null },
+  alappuzha: { stationCode: 'ALLP', stationName: 'Alappuzha Railway Station', dist: 'City Center', state: 'Kerala', regionSlug: null },
+  wayanad: { stationCode: 'CLT', stationName: 'Kozhikode (Calicut)', dist: '85 km to Kalpetta', state: 'Kerala', regionSlug: null },
+  varkala: { stationCode: 'VAK', stationName: 'Varkala Sivagiri', dist: 'City Center', state: 'Kerala', regionSlug: null },
+  kovalam: { stationCode: 'TVC', stationName: 'Thiruvananthapuram Central', dist: '16 km', state: 'Kerala', regionSlug: null },
+  ooty: { stationCode: 'UAM', stationName: 'Udagamandalam (Ooty) / Mettupalayam (MTP)', dist: 'Nilgiri Mountain Railway', state: 'Tamil Nadu', regionSlug: null },
+  kodaikanal: { stationCode: 'KQN', stationName: 'Kodaikanal Road', dist: '80 km', state: 'Tamil Nadu', regionSlug: null },
+  madurai: { stationCode: 'MDU', stationName: 'Madurai Junction', dist: 'City Center', state: 'Tamil Nadu', regionSlug: null },
+  rameswaram: { stationCode: 'RMM', stationName: 'Rameswaram Railway Station', dist: 'City Center', state: 'Tamil Nadu', regionSlug: null },
+  kanyakumari: { stationCode: 'CAPE', stationName: 'Kanniyakumari Railway Station', dist: 'City Center', state: 'Tamil Nadu', regionSlug: null },
+  thanjavur: { stationCode: 'TJ', stationName: 'Thanjavur Junction', dist: 'City Center', state: 'Tamil Nadu', regionSlug: null },
   pondicherry: { stationCode: 'PDY', stationName: 'Puducherry Railway Station', dist: 'City Center', state: 'Puducherry', regionSlug: null },
   puducherry: { stationCode: 'PDY', stationName: 'Puducherry Railway Station', dist: 'City Center', state: 'Puducherry', regionSlug: null },
+  coorg: { stationCode: 'MYS', stationName: 'Mysuru Junction', dist: '118 km to Madikeri', state: 'Karnataka', regionSlug: null },
+  madikeri: { stationCode: 'MYS', stationName: 'Mysuru Junction', dist: '118 km', state: 'Karnataka', regionSlug: null },
+  chikmagalur: { stationCode: 'CMGR', stationName: 'Chikkamagaluru / Kadur Jn (DRU)', dist: 'City / 40 km', state: 'Karnataka', regionSlug: null },
+  gokarna: { stationCode: 'GOK', stationName: 'Gokarna Road / Kumta (KT)', dist: '10 km', state: 'Karnataka', regionSlug: null },
+  mysuru: { stationCode: 'MYS', stationName: 'Mysuru Junction', dist: 'City Center', state: 'Karnataka', regionSlug: null },
+  mysore: { stationCode: 'MYS', stationName: 'Mysuru Junction', dist: 'City Center', state: 'Karnataka', regionSlug: null },
+  tirupati: { stationCode: 'TPTY', stationName: 'Tirupati Railway Station', dist: 'City Center', state: 'Andhra Pradesh', regionSlug: null },
+  visakhapatnam: { stationCode: 'VSKP', stationName: 'Visakhapatnam Junction', dist: 'City Center', state: 'Andhra Pradesh', regionSlug: null },
+  araku: { stationCode: 'ARK', stationName: 'Araku Railway Station (VSKP Line)', dist: 'Scenic Vistadome Route', state: 'Andhra Pradesh', regionSlug: null },
+  darjeeling: { stationCode: 'NJP', stationName: 'New Jalpaiguri (NJP) / Darjeeling (DJ)', dist: '72 km (NJP) + Toy Train', state: 'West Bengal', regionSlug: null },
+  kalimpong: { stationCode: 'NJP', stationName: 'New Jalpaiguri Junction', dist: '75 km', state: 'West Bengal', regionSlug: null },
+  sundarbans: { stationCode: 'CG', stationName: 'Canning / Sealdah (SDAH)', dist: 'Ghat ferry from Godkhali', state: 'West Bengal', regionSlug: null },
+  gangtok: { stationCode: 'NJP', stationName: 'New Jalpaiguri Junction', dist: '120 km', state: 'Sikkim', regionSlug: null },
+  pelling: { stationCode: 'NJP', stationName: 'New Jalpaiguri Junction', dist: '135 km', state: 'Sikkim', regionSlug: null },
+  tawang: { stationCode: 'RNY', stationName: 'Rangiya Jn / Guwahati (GHY)', dist: 'Hill route via Tezpur', state: 'Arunachal Pradesh', regionSlug: null },
+  ziro: { stationCode: 'NHLN', stationName: 'Naharlagun Railway Station', dist: '100 km', state: 'Arunachal Pradesh', regionSlug: null },
+  kaziranga: { stationCode: 'FKG', stationName: 'Furkating Jn / Guwahati (GHY)', dist: '75 km / 195 km', state: 'Assam', regionSlug: null },
+  majuli: { stationCode: 'JTTN', stationName: 'Jorhat Town / Mariani Jn (MXN)', dist: '14 km to Neemati Ferry Ghat', state: 'Assam', regionSlug: null },
+  bodh: { stationCode: 'GAYA', stationName: 'Gaya Junction', dist: '16 km to Bodh Gaya', state: 'Bihar', regionSlug: null },
+  nalanda: { stationCode: 'NLD', stationName: 'Nalanda / Rajgir (RGD)', dist: '3 km', state: 'Bihar', regionSlug: null },
+  somnath: { stationCode: 'VRL', stationName: 'Veraval Junction / Somnath (SMNH)', dist: 'City / 2 km', state: 'Gujarat', regionSlug: null },
+  dwarka: { stationCode: 'DWK', stationName: 'Dwarka Railway Station', dist: 'City Center', state: 'Gujarat', regionSlug: null },
 };
 
 // Checked ONLY against filename and title (never the host domain upload.wikimedia.org)
@@ -415,7 +482,7 @@ async function buildPhotoGallery(leadPhoto, title, stateName, mediaItems, lat, l
     }
   }
 
-  // Fallback: Wikimedia Commons file search by title
+  // Fallback: Wikimedia Commons file search by title + state
   if (gallery.length < 6) {
     const shortName = title.split(',')[0].trim();
     const commonsSearchUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(
@@ -487,7 +554,7 @@ async function discoverNearbyPlaces(mainTitle, stateName, lat, lon) {
     if (!acceptTitle(item.title)) continue;
     seenIds.add(item.pageid);
     candidateIds.push(item.pageid);
-    if (candidateIds.length >= 20) break;
+    if (candidateIds.length >= 22) break;
   }
 
   if (candidateIds.length === 0) return [];
@@ -498,42 +565,50 @@ async function discoverNearbyPlaces(mainTitle, stateName, lat, lon) {
   const detailsRes = await safeFetchJson(detailsUrl, 6000);
   const pages = Object.values(detailsRes?.query?.pages || {});
 
-  const places = [];
-  for (const p of pages) {
-    const name = String(p.title || '').trim();
-    const extract = String(p.extract || '').trim();
-    if (!name || extract.length < 40) continue;
+  const buildCardsFromRadius = (maxRadiusKm) => {
+    const items = [];
+    for (const p of pages) {
+      const name = String(p.title || '').trim();
+      const extract = String(p.extract || '').trim();
+      if (!name || extract.length < 40) continue;
 
-    const pLat = p.coordinates?.[0]?.lat;
-    const pLon = p.coordinates?.[0]?.lon;
-    const hasCoords = typeof pLat === 'number' && typeof pLon === 'number';
-    const distKm = lat !== null && lon !== null && hasCoords ? haversineKm(lat, lon, pLat, pLon) : null;
+      const pLat = p.coordinates?.[0]?.lat;
+      const pLon = p.coordinates?.[0]?.lon;
+      const hasCoords = typeof pLat === 'number' && typeof pLon === 'number';
+      const distKm = lat !== null && lon !== null && hasCoords ? haversineKm(lat, lon, pLat, pLon) : null;
 
-    // Require tight local radius (<= 45 km) when origin coordinates are known
-    if (lat !== null && lon !== null) {
-      const mentionsCity = name.toLowerCase().includes(shortMain.toLowerCase()) || extract.toLowerCase().includes(shortMain.toLowerCase());
-      if (distKm !== null && distKm > 45) continue;
-      if (distKm === null && !mentionsCity) continue;
+      if (lat !== null && lon !== null) {
+        const mentionsCity =
+          name.toLowerCase().includes(shortMain.toLowerCase()) || extract.toLowerCase().includes(shortMain.toLowerCase());
+        if (distKm !== null && distKm > maxRadiusKm) continue;
+        if (distKm === null && !mentionsCity) continue;
+      }
+
+      const lower = `${name} ${extract}`.toLowerCase();
+      const thumb = normalizeUrl(p.thumbnail?.source);
+      const hasHiddenKw = HIDDEN_KEYWORDS.some((kw) => lower.includes(kw));
+
+      items.push({
+        slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+        name,
+        category: hasHiddenKw ? 'hidden' : 'must',
+        distanceLabel:
+          distKm !== null ? (distKm === 0 ? 'City Center' : `${distKm} km from center`) : `Around ${shortMain}`,
+        summary: extract,
+        imageUrl: thumb && isGoodPhoto(thumb, name) ? thumb : null,
+        _sortDist: distKm ?? 25,
+        _hasImg: Boolean(thumb && isGoodPhoto(thumb, name)),
+      });
     }
+    return items;
+  };
 
-    const lower = `${name} ${extract}`.toLowerCase();
-    const thumb = normalizeUrl(p.thumbnail?.source);
-    const hasHiddenKw = HIDDEN_KEYWORDS.some((kw) => lower.includes(kw));
-
-    places.push({
-      slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
-      name,
-      category: hasHiddenKw ? 'hidden' : 'must',
-      distanceLabel:
-        distKm !== null ? (distKm === 0 ? 'City Center' : `${distKm} km from center`) : `Around ${shortMain}`,
-      summary: extract,
-      imageUrl: thumb && isGoodPhoto(thumb, name) ? thumb : null,
-      _sortDist: distKm ?? 25,
-      _hasImg: Boolean(thumb && isGoodPhoto(thumb, name)),
-    });
+  let places = buildCardsFromRadius(45);
+  // Widen up to 90 km for sprawling Himalayan valleys, deserts, or islands if tight 45 km yields < 3 spots
+  if (places.length < 3) {
+    places = buildCardsFromRadius(90);
   }
 
-  // Prefer sights with images and closer proximity; guarantee balanced must vs hidden tags
   places.sort((a, b) => Number(b._hasImg) - Number(a._hasImg) || a._sortDist - b._sortDist);
 
   return places.slice(0, 8).map((p, idx) => ({

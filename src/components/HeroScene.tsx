@@ -18,7 +18,17 @@ const CULTURAL_RIBBON = [
   'Chilika Dolphin Lagoons',
 ];
 
-const QUICK_DESTINATIONS = ['Jaipur', 'Manali', 'Hampi', 'Varanasi', 'Munnar', 'Udaipur'];
+const QUICK_DESTINATIONS = [
+  'Jaipur',
+  'Hampi',
+  'Varanasi',
+  'Manali',
+  'Munnar',
+  'Udaipur',
+  'Rishikesh',
+  'Darjeeling',
+  'Puri',
+];
 
 export function HeroScene({ onExploreClick, onWhyClick }: HeroSceneProps) {
   const [placeInput, setPlaceInput] = useState('');
