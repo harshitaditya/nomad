@@ -8,7 +8,9 @@ import {
   fetchTrainLiveStatus,
   fetchTrainsBetween,
   getRailConfig,
+  searchStationsByName,
 } from './lib/railClient.mjs';
+import { buildDynamicDestination } from './lib/dynamicPlace.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -24,11 +26,13 @@ const memRouteCache = new Map();
 const memSeatCache = new Map();
 const memFareCache = new Map();
 const memLiveCache = new Map();
+const memDestCache = new Map();
 
 const ROUTE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const FARE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const SEAT_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const LIVE_TTL_MS = 2 * 60 * 1000; // 2 minutes
+const DEST_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 const STATION_RE = /^[A-Z0-9]{2,6}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -58,7 +62,93 @@ app.get('/api/health', async (_req, res) => {
   });
 });
 
-// 2. Live Trains Between Stations (24h Supabase cache + in-memory fallback)
+// 2. Dynamic Destination Lookup (ANY Indian Place -> Culture, Gallery, Nearby Spots, Nearest Rail & Bus)
+app.get('/api/destination', async (req, res) => {
+  const rawQuery = String(req.query.q || '').trim();
+  const forceRefresh = req.query.refresh === 'true';
+
+  if (!rawQuery || rawQuery.length < 2 || rawQuery.length > 100) {
+    return res.status(400).json({ ok: false, error: 'Please enter a valid place name in India.' });
+  }
+
+  const querySlug = rawQuery.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+  try {
+    if (!forceRefresh && supabaseAdmin) {
+      const { data: row, error } = await supabaseAdmin
+        .from('destination_cache')
+        .select('payload, fetched_at')
+        .eq('query_slug', querySlug)
+        .maybeSingle();
+
+      if (!error && row && isFresh(row.fetched_at, DEST_TTL_MS)) {
+        return res.json({
+          ok: true,
+          source: 'cache',
+          cachedAt: row.fetched_at,
+          destination: row.payload,
+        });
+      }
+    }
+
+    if (!forceRefresh) {
+      const mem = memDestCache.get(querySlug);
+      if (mem && isFresh(mem.fetchedAt, DEST_TTL_MS)) {
+        return res.json({
+          ok: true,
+          source: 'memory-cache',
+          cachedAt: mem.fetchedAt,
+          destination: mem.payload,
+        });
+      }
+    }
+
+    const destination = await buildDynamicDestination(rawQuery);
+    const nowIso = new Date().toISOString();
+
+    memDestCache.set(querySlug, { payload: destination, fetchedAt: nowIso });
+
+    if (supabaseAdmin) {
+      const { error: upsertErr } = await supabaseAdmin.from('destination_cache').upsert(
+        {
+          query_slug: querySlug,
+          place_name: destination.title,
+          state_name: destination.state,
+          payload: destination,
+          fetched_at: nowIso,
+        },
+        { onConflict: 'query_slug' },
+      );
+      if (upsertErr && !isMissingTableError(upsertErr)) {
+        console.warn('Supabase destination cache upsert warning:', upsertErr.message);
+      }
+    }
+
+    return res.json({
+      ok: true,
+      source: 'live',
+      cachedAt: nowIso,
+      destination,
+    });
+  } catch (err) {
+    return res.status(502).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to resolve destination details right now.',
+    });
+  }
+});
+
+// 3. Station Search Proxy (RailCore stations:read)
+app.get('/api/stations/search', async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (q.length < 2) {
+    return res.json({ ok: true, stations: [] });
+  }
+  const stations = await searchStationsByName(q, 8);
+  return res.json({ ok: true, stations });
+});
+
+// 4. Live Trains Between Stations
 app.get('/api/trains/between', async (req, res) => {
   const from = String(req.query.from || '').trim().toUpperCase();
   const to = String(req.query.to || '').trim().toUpperCase();
@@ -164,7 +254,7 @@ app.get('/api/trains/between', async (req, res) => {
   }
 });
 
-// 3. Live Ticket Fares Estimate (Free RailCore fares:read + 24h Supabase cache)
+// 5. Live Ticket Fares Estimate
 app.get('/api/trains/fare', async (req, res) => {
   const trainNo = String(req.query.trainNo || '').trim();
   const from = String(req.query.from || '').trim().toUpperCase();
@@ -266,7 +356,7 @@ app.get('/api/trains/fare', async (req, res) => {
   }
 });
 
-// 4. Live Train Running Status (Free RailCore live:read + 2m memory cache)
+// 6. Live Train Running Status
 app.get('/api/trains/live', async (req, res) => {
   const trainNo = String(req.query.trainNo || '').trim();
   const date = req.query.date ? String(req.query.date).trim() : '';
@@ -319,7 +409,7 @@ app.get('/api/trains/live', async (req, res) => {
   }
 });
 
-// 5. Live Seat Availability (10m Supabase cache + graceful Starter+ fallback)
+// 7. Live Seat Availability
 app.get('/api/trains/availability', async (req, res) => {
   const trainNo = String(req.query.trainNo || '').trim();
   const from = String(req.query.from || '').trim().toUpperCase();
@@ -431,7 +521,7 @@ app.get('/api/trains/availability', async (req, res) => {
   }
 });
 
-// 6. Updatable Bus Schedules from Supabase
+// 8. Updatable Bus Schedules from Supabase
 app.get('/api/buses/:regionSlug/:spotSlug', async (req, res) => {
   const regionSlug = String(req.params.regionSlug || '').trim().toLowerCase();
   const spotSlug = String(req.params.spotSlug || '').trim().toLowerCase();
@@ -466,7 +556,7 @@ app.get('/api/buses/:regionSlug/:spotSlug', async (req, res) => {
   }
 });
 
-// 7. Community Update Submission
+// 9. Community Update Submission
 app.post('/api/community/submit', async (req, res) => {
   const { submissionType, regionSlug, spotSlug, placeName, details, sourceNote, submittedBy } = req.body || {};
 

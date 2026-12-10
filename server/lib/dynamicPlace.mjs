@@ -1,0 +1,561 @@
+import { getStateCulture, STATE_CULTURE_MAP } from '../data/stateCulture.mjs';
+import { searchStationsByName } from './railClient.mjs';
+
+const WIKI_USER_AGENT = 'NomadIndiaTravel/1.0 (https://nomad-production-9a414f1d.up.railway.app)';
+
+const CURATED_HINTS = {
+  hampi: { stationCode: 'HPT', stationName: 'Hosapete Junction', dist: '13 km', state: 'Karnataka', regionSlug: 'hampi' },
+  hosapete: { stationCode: 'HPT', stationName: 'Hosapete Junction', dist: 'City Center', state: 'Karnataka', regionSlug: 'hampi' },
+  anegundi: { stationCode: 'HPT', stationName: 'Hosapete Junction', dist: '18 km', state: 'Karnataka', regionSlug: 'hampi' },
+  meghalaya: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '95 km to Shillong', state: 'Meghalaya', regionSlug: 'meghalaya' },
+  shillong: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '95 km', state: 'Meghalaya', regionSlug: 'meghalaya' },
+  mawlynnong: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '170 km', state: 'Meghalaya', regionSlug: 'meghalaya' },
+  dawki: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '175 km', state: 'Meghalaya', regionSlug: 'meghalaya' },
+  spiti: { stationCode: 'CDG', stationName: 'Chandigarh / Shimla (SML)', dist: 'Mountain Highway via Kinnaur', state: 'Himachal Pradesh', regionSlug: 'spiti' },
+  kaza: { stationCode: 'CDG', stationName: 'Chandigarh / Shimla (SML)', dist: 'Mountain Highway via Kinnaur', state: 'Himachal Pradesh', regionSlug: 'spiti' },
+  varanasi: { stationCode: 'BSB', stationName: 'Varanasi Junction / Banaras (BNRS)', dist: 'City Center', state: 'Uttar Pradesh', regionSlug: 'varanasi' },
+  chunar: { stationCode: 'CAR', stationName: 'Chunar Junction', dist: '2.5 km', state: 'Uttar Pradesh', regionSlug: 'varanasi' },
+  udaipur: { stationCode: 'UDZ', stationName: 'Udaipur City', dist: 'City Center', state: 'Rajasthan', regionSlug: 'udaipur' },
+  kumbhalgarh: { stationCode: 'FA', stationName: 'Falna / Udaipur (UDZ)', dist: '70–84 km', state: 'Rajasthan', regionSlug: 'udaipur' },
+  ranakpur: { stationCode: 'FA', stationName: 'Falna Railway Station', dist: '35 km', state: 'Rajasthan', regionSlug: 'udaipur' },
+  kutch: { stationCode: 'BHUJ', stationName: 'Bhuj Railway Station', dist: '82 km to Dhordo', state: 'Gujarat', regionSlug: 'kutch' },
+  bhuj: { stationCode: 'BHUJ', stationName: 'Bhuj Railway Station', dist: 'City Center', state: 'Gujarat', regionSlug: 'kutch' },
+  dholavira: { stationCode: 'SIOB', stationName: 'Samakhiali Junction', dist: '138 km', state: 'Gujarat', regionSlug: 'kutch' },
+  khajuraho: { stationCode: 'KURJ', stationName: 'Khajuraho Railway Station', dist: '6 km', state: 'Madhya Pradesh', regionSlug: 'khajuraho' },
+  orchha: { stationCode: 'VGLJ', stationName: 'VGLJ Jhansi / Orchha (ORC)', dist: '2–17 km', state: 'Madhya Pradesh', regionSlug: 'khajuraho' },
+  puri: { stationCode: 'PURI', stationName: 'Puri Railway Station', dist: 'City Center', state: 'Odisha', regionSlug: 'puri' },
+  konark: { stationCode: 'PURI', stationName: 'Puri Railway Station', dist: '35 km', state: 'Odisha', regionSlug: 'puri' },
+  raghurajpur: { stationCode: 'PURI', stationName: 'Puri Railway Station', dist: '12 km', state: 'Odisha', regionSlug: 'puri' },
+  manali: { stationCode: 'CDG', stationName: 'Chandigarh Jn / Joginder Nagar (JDNX)', dist: '~145 km (JDNX) / ~300 km (CDG)', state: 'Himachal Pradesh', regionSlug: null },
+  munnar: { stationCode: 'AWY', stationName: 'Aluva / Ernakulam Jn (ERN)', dist: '110–125 km', state: 'Kerala', regionSlug: null },
+  coorg: { stationCode: 'MYS', stationName: 'Mysuru Junction', dist: '118 km to Madikeri', state: 'Karnataka', regionSlug: null },
+  madikeri: { stationCode: 'MYS', stationName: 'Mysuru Junction', dist: '118 km', state: 'Karnataka', regionSlug: null },
+  rishikesh: { stationCode: 'RKSH', stationName: 'Yog Nagari Rishikesh / Haridwar (HW)', dist: 'City / 24 km', state: 'Uttarakhand', regionSlug: null },
+  tawang: { stationCode: 'RNY', stationName: 'Rangiya Jn / Guwahati (GHY)', dist: 'Hill route via Tezpur', state: 'Arunachal Pradesh', regionSlug: null },
+  leh: { stationCode: 'CDG', stationName: 'Chandigarh / Jammu Tawi (JAT)', dist: 'Himalayan Highway', state: 'Ladakh', regionSlug: null },
+  darjeeling: { stationCode: 'NJP', stationName: 'New Jalpaiguri (NJP) / Darjeeling (DJ)', dist: '72 km (NJP)', state: 'West Bengal', regionSlug: null },
+  gangtok: { stationCode: 'NJP', stationName: 'New Jalpaiguri Junction', dist: '120 km', state: 'Sikkim', regionSlug: null },
+  ziro: { stationCode: 'NHLN', stationName: 'Naharlagun Railway Station', dist: '100 km', state: 'Arunachal Pradesh', regionSlug: null },
+  jaisalmer: { stationCode: 'JSM', stationName: 'Jaisalmer Railway Station', dist: 'City Center', state: 'Rajasthan', regionSlug: null },
+  jaipur: { stationCode: 'JP', stationName: 'Jaipur Junction', dist: 'City Center', state: 'Rajasthan', regionSlug: null },
+  gokarna: { stationCode: 'GOK', stationName: 'Gokarna Road / Kumta (KT)', dist: '10 km', state: 'Karnataka', regionSlug: null },
+  pondicherry: { stationCode: 'PDY', stationName: 'Puducherry Railway Station', dist: 'City Center', state: 'Puducherry', regionSlug: null },
+  puducherry: { stationCode: 'PDY', stationName: 'Puducherry Railway Station', dist: 'City Center', state: 'Puducherry', regionSlug: null },
+};
+
+const BAD_IMAGE_PATTERNS = [
+  'map',
+  'locator',
+  'flag',
+  'emblem',
+  'coat_of_arms',
+  'seal',
+  'logo',
+  'icon',
+  'diagram',
+  'chart',
+  'symbol',
+  'signature',
+  'ambox',
+  'question_book',
+  'commons-logo',
+  'wikimedia',
+  'blank',
+  'graph',
+  'location',
+  'district',
+  'administrative',
+  'census',
+];
+
+const NON_SIGHT_PATTERNS = [
+  'district',
+  'constituency',
+  'tehsil',
+  'taluk',
+  'taluka',
+  'mandal',
+  'block',
+  'municipal',
+  'corporation',
+  'ward',
+  'airport',
+  'railway station',
+  'junction',
+  'university',
+  'college',
+  'school',
+  'hospital',
+  'medical',
+  'list of',
+  'election',
+  'division',
+  'highway',
+  'lok sabha',
+  'vidhan sabha',
+];
+
+const HIDDEN_KEYWORDS = [
+  'stepwell',
+  'kund',
+  'baori',
+  'bawdi',
+  'waterfall',
+  'falls',
+  'cascade',
+  'cave',
+  'caves',
+  'viewpoint',
+  'village',
+  'trek',
+  'trail',
+  'canyon',
+  'gorge',
+  'bridge',
+  'island',
+  'lagoon',
+  'sanctuary',
+  'reservoir',
+  'spring',
+  'hill',
+  'valley',
+  'pass',
+];
+
+async function safeFetchJson(url, timeoutMs = 6000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': WIKI_USER_AGENT,
+        Accept: 'application/json',
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function normalizeUrl(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  if (raw.startsWith('//')) return `https:${raw}`;
+  if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+  return null;
+}
+
+function isGoodPhoto(url, title = '') {
+  if (!url) return false;
+  const lowerUrl = url.toLowerCase();
+  const lowerTitle = title.toLowerCase();
+  const validExt =
+    lowerUrl.includes('.jpg') ||
+    lowerUrl.includes('.jpeg') ||
+    lowerUrl.includes('.png') ||
+    lowerUrl.includes('.webp');
+  if (!validExt) return false;
+  return !BAD_IMAGE_PATTERNS.some((pat) => lowerUrl.includes(pat) || lowerTitle.includes(pat));
+}
+
+function cleanCaption(raw, fallback) {
+  if (!raw) return fallback;
+  const stripped = String(raw).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  if (!stripped || stripped.length < 3) return fallback;
+  return stripped.length > 120 ? `${stripped.slice(0, 117)}...` : stripped;
+}
+
+function cleanFileTitle(title) {
+  return String(title || '')
+    .replace(/^File:/i, '')
+    .replace(/\.(jpg|jpeg|png|webp)$/i, '')
+    .replace(/[_-]+/g, ' ')
+    .trim();
+}
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function detectStateFromText(text) {
+  if (!text) return null;
+  const lower = text.toLowerCase();
+  for (const entry of Object.values(STATE_CULTURE_MAP)) {
+    if (lower.includes(entry.state.toLowerCase())) {
+      return entry.state;
+    }
+  }
+  return null;
+}
+
+function pickBestWikiTitle(searchItems, rawQuery) {
+  if (!Array.isArray(searchItems) || searchItems.length === 0) return null;
+  const qLower = rawQuery.trim().toLowerCase();
+  const scored = searchItems.map((item) => {
+    const title = String(item.title || '');
+    const tLower = title.toLowerCase();
+    const snippet = String(item.snippet || '').toLowerCase();
+    let score = 0;
+    if (tLower === qLower) score += 50;
+    else if (tLower.startsWith(qLower)) score += 30;
+    else if (tLower.includes(qLower)) score += 15;
+    if (snippet.includes('india')) score += 15;
+    if (NON_SIGHT_PATTERNS.some((p) => tLower.includes(p))) score -= 25;
+    return { title, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0]?.title || null;
+}
+
+async function resolveGeoAndWiki(query) {
+  const cleanQ = query.trim();
+  const nominatimUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
+    cleanQ,
+  )}&countrycodes=in&format=jsonv2&addressdetails=1&limit=3`;
+  const wikiSearchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+    `${cleanQ} India`,
+  )}&srlimit=6&format=json`;
+  const wikiDirectSearchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+    cleanQ,
+  )}&srlimit=5&format=json`;
+
+  const [nomRes, wikiIndiaRes, wikiDirectRes] = await Promise.all([
+    safeFetchJson(nominatimUrl, 5500),
+    safeFetchJson(wikiSearchUrl, 5500),
+    safeFetchJson(wikiDirectSearchUrl, 5500),
+  ]);
+
+  const nomTop = Array.isArray(nomRes) && nomRes.length > 0 ? nomRes[0] : null;
+  const combinedWiki = [
+    ...(Array.isArray(wikiDirectRes?.query?.search) ? wikiDirectRes.query.search : []),
+    ...(Array.isArray(wikiIndiaRes?.query?.search) ? wikiIndiaRes.query.search : []),
+  ];
+
+  const wikiTitle = pickBestWikiTitle(combinedWiki, cleanQ) || cleanQ;
+  const encodedTitle = encodeURIComponent(wikiTitle.replace(/ /g, '_'));
+
+  const [summary, mediaList, detailExtract] = await Promise.all([
+    safeFetchJson(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodedTitle}`, 5500),
+    safeFetchJson(`https://en.wikipedia.org/api/rest_v1/page/media-list/${encodedTitle}`, 5500),
+    safeFetchJson(
+      `https://en.wikipedia.org/w/api.php?action=query&prop=extracts|coordinates|pageimages&exintro=false&explaintext=true&exchars=1800&piprop=original&titles=${encodedTitle}&format=json`,
+      5500,
+    ),
+  ]);
+
+  const pagesObj = detailExtract?.query?.pages || {};
+  const firstPage = Object.values(pagesObj)[0] || {};
+
+  const lat =
+    summary?.coordinates?.lat ??
+    firstPage?.coordinates?.[0]?.lat ??
+    (nomTop?.lat ? Number(nomTop.lat) : null);
+  const lon =
+    summary?.coordinates?.lon ??
+    firstPage?.coordinates?.[0]?.lon ??
+    (nomTop?.lon ? Number(nomTop.lon) : null);
+
+  const summaryText = String(summary?.extract || '').trim();
+  const extendedText = String(firstPage?.extract || '').trim();
+
+  const stateFromNom = nomTop?.address?.state || nomTop?.address?.['ISO3166-2-lvl4'] || null;
+  const stateName =
+    (stateFromNom && !String(stateFromNom).startsWith('IN-') ? String(stateFromNom) : null) ||
+    detectStateFromText(`${summaryText} ${extendedText} ${nomTop?.display_name || ''}`) ||
+    'India';
+
+  return {
+    title: summary?.title || nomTop?.name || cleanQ,
+    description: summary?.description || `Cultural & travel destination in ${stateName}`,
+    summaryText,
+    extendedText,
+    stateName,
+    district: nomTop?.address?.state_district || nomTop?.address?.county || nomTop?.address?.city || cleanQ,
+    lat: Number.isFinite(lat) ? Number(lat) : null,
+    lon: Number.isFinite(lon) ? Number(lon) : null,
+    leadPhoto:
+      normalizeUrl(summary?.originalimage?.source) ||
+      normalizeUrl(firstPage?.original?.source) ||
+      normalizeUrl(summary?.thumbnail?.source),
+    mediaItems: Array.isArray(mediaList?.items) ? mediaList.items : [],
+  };
+}
+
+async function buildPhotoGallery(leadPhoto, title, mediaItems, lat, lon) {
+  const seenUrls = new Set();
+  const gallery = [];
+
+  const pushPhoto = (url, caption) => {
+    if (!url || !isGoodPhoto(url, caption) || seenUrls.has(url)) return;
+    seenUrls.add(url);
+    gallery.push({
+      url,
+      caption: cleanCaption(caption, title),
+    });
+  };
+
+  if (leadPhoto) {
+    pushPhoto(leadPhoto, `${title} view`);
+  }
+
+  for (const item of mediaItems) {
+    if (item?.type !== 'image') continue;
+    const srcset = Array.isArray(item.srcset) ? item.srcset : [];
+    const bestSrc = srcset.length > 0 ? normalizeUrl(srcset[srcset.length - 1]?.src) : null;
+    const rawCaption = item.caption?.text || cleanFileTitle(item.title);
+    if (bestSrc && isGoodPhoto(bestSrc, item.title)) {
+      pushPhoto(bestSrc, rawCaption);
+    }
+    if (gallery.length >= 8) break;
+  }
+
+  // Supplement with geotagged Wikimedia Commons photos if gallery has < 5 photos
+  if (gallery.length < 5 && lat !== null && lon !== null) {
+    const commonsUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=geosearch&ggscoord=${lat}|${lon}&ggsradius=10000&ggsnamespace=6&ggslimit=16&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=960&format=json`;
+    const commonsRes = await safeFetchJson(commonsUrl, 5500);
+    const pages = Object.values(commonsRes?.query?.pages || {});
+    for (const p of pages) {
+      const info = Array.isArray(p.imageinfo) ? p.imageinfo[0] : null;
+      if (!info) continue;
+      if (typeof info.width === 'number' && info.width < 500) continue;
+      const chosenUrl = normalizeUrl(info.thumburl || info.url);
+      const desc = info.extmetadata?.ObjectName?.value || info.extmetadata?.ImageDescription?.value || cleanFileTitle(p.title);
+      pushPhoto(chosenUrl, desc);
+      if (gallery.length >= 8) break;
+    }
+  }
+
+  const heroImage = gallery[0]?.url || leadPhoto || null;
+  return { heroImage, gallery };
+}
+
+async function discoverNearbyPlaces(mainTitle, lat, lon) {
+  if (lat === null || lon === null) return [];
+
+  const geoUrl = `https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}|${lon}&gsradius=25000&gslimit=22&format=json`;
+  const geoRes = await safeFetchJson(geoUrl, 5500);
+  const candidates = Array.isArray(geoRes?.query?.geosearch) ? geoRes.query.geosearch : [];
+
+  const filtered = candidates.filter((c) => {
+    const t = String(c.title || '');
+    const lower = t.toLowerCase();
+    if (lower === mainTitle.toLowerCase()) return false;
+    return !NON_SIGHT_PATTERNS.some((pat) => lower.includes(pat));
+  });
+
+  if (filtered.length === 0) return [];
+
+  const topIds = filtered
+    .slice(0, 14)
+    .map((c) => c.pageid)
+    .join('|');
+
+  const detailsUrl = `https://en.wikipedia.org/w/api.php?action=query&pageids=${topIds}&prop=pageimages|extracts|coordinates&piprop=thumbnail&pithumbsize=720&exintro=true&explaintext=true&exsentences=2&format=json`;
+  const detailsRes = await safeFetchJson(detailsUrl, 5500);
+  const pages = Object.values(detailsRes?.query?.pages || {});
+
+  const places = pages
+    .filter((p) => p.title && p.extract && p.extract.length > 40)
+    .map((p, idx) => {
+      const name = String(p.title);
+      const lower = `${name} ${p.extract}`.toLowerCase();
+      const isHidden = HIDDEN_KEYWORDS.some((kw) => lower.includes(kw)) || idx >= 4;
+      const pLat = p.coordinates?.[0]?.lat;
+      const pLon = p.coordinates?.[0]?.lon;
+      const distKm =
+        typeof pLat === 'number' && typeof pLon === 'number' ? haversineKm(lat, lon, pLat, pLon) : null;
+
+      const thumb = normalizeUrl(p.thumbnail?.source);
+
+      return {
+        slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+        name,
+        category: isHidden ? 'hidden' : 'must',
+        distanceLabel: distKm !== null ? (distKm === 0 ? 'City Center' : `${distKm} km from center`) : 'Nearby',
+        summary: String(p.extract).trim(),
+        imageUrl: thumb && isGoodPhoto(thumb, name) ? thumb : null,
+      };
+    })
+    .slice(0, 8);
+
+  return places;
+}
+
+async function resolveNearestRailhead(rawQuery, district, stateCulture, lat, lon) {
+  const hintKey = rawQuery.trim().toLowerCase();
+  for (const [k, hint] of Object.entries(CURATED_HINTS)) {
+    if (hintKey === k || hintKey.includes(k)) {
+      return {
+        primaryCode: hint.stationCode,
+        primaryName: hint.stationName,
+        distanceLabel: hint.dist,
+        curatedRegionSlug: hint.regionSlug,
+        alternates: stateCulture.majorRailHubs || [],
+      };
+    }
+  }
+
+  // 1. Direct RailCore station search by place name
+  let matches = await searchStationsByName(rawQuery, 6);
+  if (matches.length === 0 && district && district.toLowerCase() !== rawQuery.toLowerCase()) {
+    matches = await searchStationsByName(district, 6);
+  }
+
+  if (matches.length > 0) {
+    const preferred =
+      matches.find((m) => /junction|\bjn\b|city|central|terminus/i.test(m.name)) || matches[0];
+    return {
+      primaryCode: preferred.code,
+      primaryName: preferred.name,
+      distanceLabel: 'Direct / City Railhead',
+      curatedRegionSlug: null,
+      alternates: matches
+        .filter((m) => m.code !== preferred.code)
+        .slice(0, 3)
+        .map((m) => ({ code: m.code, name: m.name })),
+    };
+  }
+
+  // 2. Overpass nearby station lookup + match back to RailCore
+  if (lat !== null && lon !== null) {
+    const overpassQuery = `[out:json][timeout:4];node["railway"="station"](around:90000,${lat},${lon});out 8;`;
+    const overpassUrl = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(overpassQuery)}`;
+    const opRes = await safeFetchJson(overpassUrl, 4500);
+    const elements = Array.isArray(opRes?.elements) ? opRes.elements : [];
+
+    const withDist = elements
+      .filter((el) => el.tags?.name && typeof el.lat === 'number' && typeof el.lon === 'number')
+      .map((el) => ({
+        name: String(el.tags.name).replace(/Railway Station/i, '').trim(),
+        ref: el.tags.ref ? String(el.tags.ref).toUpperCase() : null,
+        distKm: haversineKm(lat, lon, el.lat, el.lon),
+      }))
+      .sort((a, b) => a.distKm - b.distKm);
+
+    if (withDist.length > 0) {
+      const closest = withDist[0];
+      const rcMatch = await searchStationsByName(closest.name, 3);
+      if (rcMatch.length > 0) {
+        return {
+          primaryCode: rcMatch[0].code,
+          primaryName: rcMatch[0].name,
+          distanceLabel: `~${closest.distKm} km away`,
+          curatedRegionSlug: null,
+          alternates: stateCulture.majorRailHubs || [],
+        };
+      }
+    }
+  }
+
+  // 3. State major rail hubs fallback
+  const hubs = stateCulture.majorRailHubs || [];
+  if (hubs.length > 0) {
+    return {
+      primaryCode: hubs[0].code,
+      primaryName: hubs[0].name,
+      distanceLabel: `Major ${stateCulture.state} Rail Hub`,
+      curatedRegionSlug: null,
+      alternates: hubs.slice(1),
+    };
+  }
+
+  return {
+    primaryCode: 'NDLS',
+    primaryName: 'Check nearest junction on NTES',
+    distanceLabel: 'Regional Railhead',
+    curatedRegionSlug: null,
+    alternates: [],
+  };
+}
+
+function buildOverviewParagraphs(summaryText, extendedText) {
+  const source = extendedText && extendedText.length > summaryText.length ? extendedText : summaryText;
+  const cleaned = source
+    .replace(/={2,}[^=]+={2,}/g, '\n')
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 45);
+  return cleaned.slice(0, 3);
+}
+
+export async function buildDynamicDestination(rawQuery) {
+  const cleanQ = String(rawQuery || '').trim();
+  const geo = await resolveGeoAndWiki(cleanQ);
+  const stateCulture = getStateCulture(geo.stateName);
+
+  const [{ heroImage, gallery }, places, railInfo] = await Promise.all([
+    buildPhotoGallery(geo.leadPhoto, geo.title, geo.mediaItems, geo.lat, geo.lon),
+    discoverNearbyPlaces(geo.title, geo.lat, geo.lon),
+    resolveNearestRailhead(cleanQ, geo.district, stateCulture, geo.lat, geo.lon),
+  ]);
+
+  const overviewParagraphs = buildOverviewParagraphs(geo.summaryText, geo.extendedText);
+
+  return {
+    slug: cleanQ.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+    query: cleanQ,
+    title: geo.title,
+    subtitle: geo.description,
+    state: stateCulture.state,
+    zone: stateCulture.zone,
+    coordinates: geo.lat !== null && geo.lon !== null ? { lat: geo.lat, lon: geo.lon } : null,
+    curatedRegionSlug: railInfo.curatedRegionSlug,
+    heroImage,
+    quickFacts: {
+      cultureHighlight: stateCulture.heritageAndCraft,
+      nearestStationName: railInfo.primaryName,
+      nearestStationCode: railInfo.primaryCode,
+      nearestStationDistance: railInfo.distanceLabel,
+      busHub: `${geo.title} Central Bus Stand / ${stateCulture.busOperator}`,
+      busOperator: stateCulture.busOperator,
+      busPortalUrl: stateCulture.busPortalUrl,
+      bestTime: stateCulture.bestSeason,
+      idealStay: '2 – 3 Days',
+    },
+    about: {
+      overview:
+        overviewParagraphs.length > 0
+          ? overviewParagraphs
+          : [`${geo.title} is a notable travel destination in ${stateCulture.state}, India.`],
+      heritageAndCraft: stateCulture.heritageAndCraft,
+      cuisine: stateCulture.cuisine,
+      etiquette: stateCulture.etiquette,
+    },
+    gallery,
+    places,
+    connectivity: {
+      primaryStationCode: railInfo.primaryCode,
+      primaryStationName: railInfo.primaryName,
+      distanceLabel: railInfo.distanceLabel,
+      alternateStations: railInfo.alternates,
+      busHub: `${geo.title} Bus Stand`,
+      busOperator: stateCulture.busOperator,
+      busPortalUrl: stateCulture.busPortalUrl,
+      stepByStep: [
+        {
+          title: `Step 1: Reach ${railInfo.primaryName} (${railInfo.primaryCode})`,
+          detail: `Use the Live Train checker below to find trains from your starting station to ${railInfo.primaryCode} (${railInfo.distanceLabel}), or take an intercity ${stateCulture.busOperator} bus.`,
+        },
+        {
+          title: `Step 2: Local Transfer into ${geo.title}`,
+          detail: `From ${railInfo.primaryCode} or the main bus stand, take a local state bus, shared cab, or auto-rickshaw into ${geo.title}.`,
+        },
+        {
+          title: `Step 3: Explore Must-Visit & Hidden Spots`,
+          detail: `Start early morning for major landmarks and pair them with nearby hidden viewpoints, villages, or waterfalls listed above.`,
+        },
+      ],
+    },
+  };
+}
