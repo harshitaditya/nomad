@@ -10,7 +10,7 @@ import {
   getRailConfig,
   searchStationsByName,
 } from './lib/railClient.mjs';
-import { buildDynamicDestination } from './lib/dynamicPlace.mjs';
+import { buildDynamicDestination, computeTravelRoute } from './lib/dynamicPlace.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -27,12 +27,14 @@ const memSeatCache = new Map();
 const memFareCache = new Map();
 const memLiveCache = new Map();
 const memDestCache = new Map();
+const memRoadRouteCache = new Map();
 
 const ROUTE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const FARE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const SEAT_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const LIVE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const DEST_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const ROAD_ROUTE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 const STATION_RE = /^[A-Z0-9]{2,6}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -134,6 +136,40 @@ app.get('/api/destination', async (req, res) => {
     return res.status(502).json({
       ok: false,
       error: err instanceof Error ? err.message : 'Unable to resolve destination details right now.',
+    });
+  }
+});
+
+// 2b. Interactive Map Route Lookup (Current GPS / Origin City -> Destination Highway Path & Distance)
+app.get('/api/route', async (req, res) => {
+  const fromLat = req.query.fromLat ? Number(req.query.fromLat) : null;
+  const fromLon = req.query.fromLon ? Number(req.query.fromLon) : null;
+  const toLat = req.query.toLat ? Number(req.query.toLat) : null;
+  const toLon = req.query.toLon ? Number(req.query.toLon) : null;
+  const fromName = String(req.query.fromName || '').trim().slice(0, 80);
+  const toName = String(req.query.toName || '').trim().slice(0, 80);
+
+  if ((fromLat === null || fromLon === null) && !fromName) {
+    return res.status(400).json({ ok: false, error: 'Please share current location or enter a starting city.' });
+  }
+  if ((toLat === null || toLon === null) && !toName) {
+    return res.status(400).json({ ok: false, error: 'Missing destination coordinates.' });
+  }
+
+  const key = `${fromLat ?? fromName.toLowerCase()},${fromLon ?? ''}:${toLat ?? toName.toLowerCase()},${toLon ?? ''}`;
+  const mem = memRoadRouteCache.get(key);
+  if (mem && isFresh(mem.fetchedAt, ROAD_ROUTE_TTL_MS)) {
+    return res.json({ ok: true, source: 'cache', route: mem.route });
+  }
+
+  try {
+    const route = await computeTravelRoute({ fromLat, fromLon, fromName, toLat, toLon, toName });
+    memRoadRouteCache.set(key, { route, fetchedAt: new Date().toISOString() });
+    return res.json({ ok: true, source: 'live', route });
+  } catch (err) {
+    return res.status(502).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Could not calculate route right now.',
     });
   }
 });

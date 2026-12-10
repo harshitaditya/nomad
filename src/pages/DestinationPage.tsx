@@ -25,10 +25,11 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { LiveTrainChecker } from '../components/LiveTrainChecker';
+import { RouteMapCard } from '../components/RouteMapCard';
 import { SuggestUpdateModal } from '../components/SuggestUpdateModal';
 import { INDIA_REGIONS, OFFICIAL_RAIL_PORTALS } from '../data/indiaPlaces';
 
-type ConnectivityTab = 'train' | 'bus' | 'steps';
+type ConnectivityTab = 'train' | 'bus';
 type PlaceFilter = 'all' | 'must' | 'hidden';
 
 interface DynamicPlaceCard {
@@ -126,9 +127,7 @@ export function DestinationPage() {
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
 
   const [placeFilter, setPlaceFilter] = useState<PlaceFilter>('all');
-  const [activeTab, setActiveTab] = useState<ConnectivityTab>(
-    rawTab === 'bus' || rawTab === 'steps' ? rawTab : 'train',
-  );
+  const [activeTab, setActiveTab] = useState<ConnectivityTab>(rawTab === 'bus' ? 'bus' : 'train');
   const [selectedStationCode, setSelectedStationCode] = useState<string>('');
   const [dynamicBuses, setDynamicBuses] = useState<DynamicBusSchedule[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
@@ -298,9 +297,13 @@ export function DestinationPage() {
     navigate(`/destination/${encodeURIComponent(cleaned)}${qs}`);
   };
 
-  const jumpToConnectivity = (tab: ConnectivityTab) => {
-    setActiveTab(tab);
-    document.getElementById('connectivity-hub')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const scrollToHowToGo = (target: 'map' | ConnectivityTab) => {
+    if (target === 'train' || target === 'bus') {
+      setActiveTab(target);
+      document.getElementById('transport-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      document.getElementById('connectivity-hub')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   };
 
   const markImageFailed = (url: string) => {
@@ -333,7 +336,7 @@ export function DestinationPage() {
           </Link>
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-terracotta-500/15 text-terracotta-700 dark:text-amber-300 text-xs font-semibold">
             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-            <span>Building cultural guide &amp; photo gallery for &ldquo;{decodedQuery}&rdquo;...</span>
+            <span>Building cultural guide, route map &amp; gallery for &ldquo;{decodedQuery}&rdquo;...</span>
           </div>
         </div>
 
@@ -457,7 +460,6 @@ export function DestinationPage() {
 
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/50 to-slate-950/30" />
 
-        {/* Hero Top Bar */}
         <div className="relative z-10 p-4 sm:p-7 flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1 rounded-full bg-slate-950/65 backdrop-blur-md border border-white/20 text-[11px] sm:text-xs font-semibold text-amber-200">
             <MapPin className="w-3.5 h-3.5 text-terracotta-400 shrink-0" />
@@ -486,7 +488,6 @@ export function DestinationPage() {
           </div>
         </div>
 
-        {/* Hero Bottom Identity & Quick Anchor Buttons */}
         <div className="relative z-10 p-4 sm:p-8 space-y-3.5 sm:space-y-4">
           <div className="max-w-3xl space-y-2">
             <h1 className="font-display text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white drop-shadow-sm">
@@ -500,19 +501,19 @@ export function DestinationPage() {
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="button"
-              onClick={() => jumpToConnectivity('train')}
+              onClick={() => scrollToHowToGo('map')}
               className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
             >
-              <TrainFront className="w-4 h-4" />
-              <span>Live Trains ({destination.quickFacts.nearestStationCode})</span>
+              <Route className="w-4 h-4" />
+              <span>How to Go &amp; Live Map</span>
             </button>
             <button
               type="button"
-              onClick={() => jumpToConnectivity('bus')}
+              onClick={() => scrollToHowToGo('train')}
               className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-peacock-500 hover:bg-peacock-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
             >
-              <Bus className="w-4 h-4" />
-              <span>State Buses</span>
+              <TrainFront className="w-4 h-4" />
+              <span>Live Trains ({destination.quickFacts.nearestStationCode})</span>
             </button>
             {validGallery.length > 0 && (
               <a
@@ -544,7 +545,7 @@ export function DestinationPage() {
 
         <button
           type="button"
-          onClick={() => jumpToConnectivity('train')}
+          onClick={() => scrollToHowToGo('train')}
           className="text-left rounded-2xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 space-y-1.5 shadow-sm hover:border-terracotta-500 transition cursor-pointer"
         >
           <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400">
@@ -566,7 +567,7 @@ export function DestinationPage() {
 
         <button
           type="button"
-          onClick={() => jumpToConnectivity('bus')}
+          onClick={() => scrollToHowToGo('bus')}
           className="text-left rounded-2xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 space-y-1.5 shadow-sm hover:border-peacock-500 transition cursor-pointer"
         >
           <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
@@ -831,7 +832,6 @@ export function DestinationPage() {
                     </div>
                   </div>
 
-                  {/* Direct Train / Bus / Step-by-Step Redirect Links */}
                   <div className="px-4 sm:px-5 pb-4 pt-2 flex flex-wrap items-center gap-2 border-t border-sand-200/70 dark:border-slate-800/80">
                     {spot.curatedRegionSlug && spot.curatedSpotSlug ? (
                       <>
@@ -862,7 +862,7 @@ export function DestinationPage() {
                       <>
                         <button
                           type="button"
-                          onClick={() => jumpToConnectivity('train')}
+                          onClick={() => scrollToHowToGo('train')}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-terracotta-500/10 text-terracotta-700 dark:text-amber-300 hover:bg-terracotta-500 hover:text-white text-xs font-semibold transition cursor-pointer"
                         >
                           <TrainFront className="w-3.5 h-3.5" />
@@ -870,7 +870,7 @@ export function DestinationPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => jumpToConnectivity('bus')}
+                          onClick={() => scrollToHowToGo('bus')}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-peacock-500/10 text-peacock-600 dark:text-teal-300 hover:bg-peacock-500 hover:text-white text-xs font-semibold transition cursor-pointer"
                         >
                           <Bus className="w-3.5 h-3.5" />
@@ -878,11 +878,11 @@ export function DestinationPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => jumpToConnectivity('steps')}
+                          onClick={() => scrollToHowToGo('map')}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-terracotta-500 text-xs font-semibold transition ml-auto cursor-pointer"
                         >
                           <Route className="w-3.5 h-3.5" />
-                          <span>Step-by-Step</span>
+                          <span>Route &amp; Map</span>
                         </button>
                       </>
                     )}
@@ -906,12 +906,73 @@ export function DestinationPage() {
         )}
       </section>
 
-      {/* SECTION 6: STRUCTURED CONNECTIVITY & LIVE TRANSPORT HUB */}
+      {/* SECTION 6: HOW TO GO + INTERACTIVE CURRENT LOCATION MAP + LIVE TRANSPORT */}
       <section
         id="connectivity-hub"
-        className="scroll-mt-20 rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 sm:p-8 space-y-5 sm:space-y-6 shadow-sm"
+        className="scroll-mt-20 rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 sm:p-8 space-y-6 shadow-sm"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-sand-200 dark:border-slate-800 pb-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
+              <Route className="w-3.5 h-3.5" />
+              <span>Easy Step-by-Step Guide &amp; Route Map</span>
+            </div>
+            <h2 className="font-display text-xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+              How to Reach {destination.title}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              See your live route map from your current location and clear instructions by train, bus &amp; local last-mile rides.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSuggestOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-terracotta-500 transition cursor-pointer"
+          >
+            <PlusCircle className="w-3.5 h-3.5 text-terracotta-500" />
+            <span>Suggest Bus Timing / Hidden Place</span>
+          </button>
+        </div>
+
+        {/* Always-visible Side-by-Side Route Map + Clear Step-by-Step Guide */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <div className="lg:col-span-6 flex flex-col">
+            <RouteMapCard
+              destinationName={destination.title}
+              destinationCoords={destination.coordinates}
+              initialOrigin={fromOrigin}
+              nearestStationCode={destination.connectivity.primaryStationCode}
+            />
+          </div>
+
+          <div className="lg:col-span-6 space-y-3 flex flex-col justify-between">
+            <div className="space-y-2.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400 px-1">
+                Easy Step-by-Step Instructions ({fromOrigin || 'Your City'} &rarr; {destination.title})
+              </div>
+              {destination.connectivity.stepByStep.map((st, idx) => (
+                <div
+                  key={`${idx}-${st.title}`}
+                  className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-3.5 sm:p-4 flex gap-3 items-start"
+                >
+                  <div className="w-7 h-7 rounded-full bg-terracotta-500 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
+                    {idx + 1}
+                  </div>
+                  <div className="space-y-1 min-w-0">
+                    <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                      {st.title}
+                    </h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{st.detail}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Live Trains & Bus Connectivity Tabs */}
+        <div id="transport-tabs" className="scroll-mt-24 pt-4 border-t border-sand-200 dark:border-slate-800 space-y-5">
           <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 whitespace-nowrap text-xs sm:text-sm no-scrollbar">
             <button
               type="button"
@@ -923,8 +984,8 @@ export function DestinationPage() {
               }`}
             >
               <TrainFront className="w-4 h-4" />
-              <span className="sm:hidden">Trains</span>
-              <span className="hidden sm:inline">Trains, Fares &amp; Live Status</span>
+              <span className="sm:hidden">Live Trains</span>
+              <span className="hidden sm:inline">Live Trains, Fares &amp; Running Status</span>
             </button>
 
             <button
@@ -938,226 +999,173 @@ export function DestinationPage() {
             >
               <Bus className="w-4 h-4" />
               <span className="sm:hidden">Buses</span>
-              <span className="hidden sm:inline">Bus Connectivity</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('steps')}
-              className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold transition cursor-pointer shrink-0 ${
-                activeTab === 'steps'
-                  ? 'bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950 shadow-sm'
-                  : 'border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
-              }`}
-            >
-              <Route className="w-4 h-4" />
-              <span className="sm:hidden">Steps</span>
-              <span className="hidden sm:inline">Step-by-Step Route</span>
+              <span className="hidden sm:inline">State Bus Connectivity</span>
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setSuggestOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-terracotta-500 transition cursor-pointer self-start sm:self-auto"
-          >
-            <PlusCircle className="w-3.5 h-3.5 text-terracotta-500" />
-            <span>Suggest Bus Timing / Hidden Place</span>
-          </button>
-        </div>
+          {activeTab === 'train' && (
+            <div className="space-y-5 anim-fade-up">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 space-y-1.5">
+                  <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    Primary Nearest Railhead
+                  </div>
+                  <div className="text-base font-bold text-slate-900 dark:text-white">
+                    {destination.connectivity.primaryStationName} ({destination.connectivity.primaryStationCode})
+                  </div>
+                  <div className="text-xs font-medium text-terracotta-600 dark:text-amber-400">
+                    {destination.connectivity.distanceLabel}
+                  </div>
+                </div>
 
-        {/* TAB 1: LIVE TRAINS */}
-        {activeTab === 'train' && (
-          <div className="space-y-5 sm:space-y-6 anim-fade-up">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 space-y-1.5">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Primary Nearest Railhead
-                </div>
-                <div className="text-base font-bold text-slate-900 dark:text-white">
-                  {destination.connectivity.primaryStationName} ({destination.connectivity.primaryStationCode})
-                </div>
-                <div className="text-xs font-medium text-terracotta-600 dark:text-amber-400">
-                  {destination.connectivity.distanceLabel}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 space-y-2">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Switch Nearby Station to Search Live Trains:
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedStationCode(destination.connectivity.primaryStationCode)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                      activeStation === destination.connectivity.primaryStationCode
-                        ? 'border-terracotta-500 bg-terracotta-500 text-white'
-                        : 'border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-terracotta-500'
-                    }`}
-                  >
-                    {destination.connectivity.primaryStationCode} &bull; {destination.connectivity.primaryStationName}
-                  </button>
-                  {destination.connectivity.alternateStations.map((st) => (
+                <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 space-y-2">
+                  <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    Switch Nearby Station to Search Live Trains:
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
                     <button
-                      key={`${st.code}-${st.name}`}
                       type="button"
-                      onClick={() => setSelectedStationCode(st.code)}
+                      onClick={() => setSelectedStationCode(destination.connectivity.primaryStationCode)}
                       className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                        activeStation === st.code
+                        activeStation === destination.connectivity.primaryStationCode
                           ? 'border-terracotta-500 bg-terracotta-500 text-white'
                           : 'border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-terracotta-500'
                       }`}
                     >
-                      {st.code} &bull; {st.name}
+                      {destination.connectivity.primaryStationCode} &bull; {destination.connectivity.primaryStationName}
                     </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <LiveTrainChecker
-              key={`${destination.slug}-${activeStation}`}
-              stationCodeRaw={activeStation}
-              spotName={destination.title}
-            />
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                Always verify final seat availability and platform charts on official Indian Railways portals:
-              </span>
-              <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-                <a
-                  href={OFFICIAL_RAIL_PORTALS.ntes.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-terracotta-500 text-xs font-semibold text-terracotta-600 dark:text-amber-300 hover:bg-terracotta-500 hover:text-white transition"
-                >
-                  <span>Check NTES Live ({activeStation})</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-                <a
-                  href={OFFICIAL_RAIL_PORTALS.irctc.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-terracotta-500 text-white text-xs font-semibold hover:bg-terracotta-600 transition"
-                >
-                  <span>Book on IRCTC</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 2: BUS CONNECTIVITY */}
-        {activeTab === 'bus' && (
-          <div className="space-y-5 anim-fade-up">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 space-y-1">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Primary Bus Hub</div>
-                <div className="text-base font-bold text-slate-900 dark:text-white">
-                  {destination.connectivity.busHub}
-                </div>
-              </div>
-              <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 space-y-1">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Official State Road Transport Operator
-                </div>
-                <div className="text-base font-bold text-peacock-600 dark:text-teal-300">
-                  {destination.connectivity.busOperator}
-                </div>
-              </div>
-            </div>
-
-            {dynamicBuses.length > 0 && (
-              <div className="space-y-2">
-                <div className="text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400">
-                  Community &amp; Live Bus Schedules (From Supabase)
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {dynamicBuses.map((b) => (
-                    <div
-                      key={b.id}
-                      className="rounded-2xl border border-peacock-500/40 bg-peacock-500/5 p-4 space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-slate-900 dark:text-white">{b.operator}</span>
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-peacock-500 text-white font-semibold">
-                          Updated
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-700 dark:text-slate-300">
-                        {b.service_type} &bull; {b.route}
-                      </div>
-                      <div className="text-xs font-semibold text-peacock-600 dark:text-teal-300">
-                        {b.frequency}
-                        {b.approx_fare ? ` • ${b.approx_fare}` : ''}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                Book official state transport Volvo / Deluxe / Ordinary buses directly:
-              </span>
-              <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-                <a
-                  href={destination.connectivity.busPortalUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-peacock-500 text-white text-xs font-semibold hover:bg-peacock-600 transition"
-                >
-                  <span>Open Official State RTC Portal</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-                <a
-                  href={OFFICIAL_RAIL_PORTALS.irctcBus.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-peacock-500 transition"
-                >
-                  <span>IRCTC Bus Portal</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: STEP-BY-STEP HOW TO GO */}
-        {activeTab === 'steps' && (
-          <div className="space-y-4 anim-fade-up">
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              Complete multi-modal guide from{' '}
-              <strong className="text-slate-800 dark:text-slate-200">{fromOrigin || 'Your City'}</strong> to{' '}
-              <strong className="text-slate-800 dark:text-slate-200">{destination.title}</strong>:
-            </div>
-
-            <div className="space-y-3">
-              {destination.connectivity.stepByStep.map((st, idx) => (
-                <div
-                  key={`${idx}-${st.title}`}
-                  className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 sm:p-5 flex gap-3 sm:gap-4 items-start"
-                >
-                  <div className="w-8 h-8 rounded-full bg-terracotta-500 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
-                    {idx + 1}
-                  </div>
-                  <div className="space-y-1">
-                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">{st.title}</h3>
-                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{st.detail}</p>
+                    {destination.connectivity.alternateStations.map((st) => (
+                      <button
+                        key={`${st.code}-${st.name}`}
+                        type="button"
+                        onClick={() => setSelectedStationCode(st.code)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                          activeStation === st.code
+                            ? 'border-terracotta-500 bg-terracotta-500 text-white'
+                            : 'border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-terracotta-500'
+                        }`}
+                      >
+                        {st.code} &bull; {st.name}
+                      </button>
+                    ))}
                   </div>
                 </div>
-              ))}
+              </div>
+
+              <LiveTrainChecker
+                key={`${destination.slug}-${activeStation}`}
+                stationCodeRaw={activeStation}
+                spotName={destination.title}
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Always verify final seat availability and platform charts on official Indian Railways portals:
+                </span>
+                <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+                  <a
+                    href={OFFICIAL_RAIL_PORTALS.ntes.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-terracotta-500 text-xs font-semibold text-terracotta-600 dark:text-amber-300 hover:bg-terracotta-500 hover:text-white transition"
+                  >
+                    <span>Check NTES Live ({activeStation})</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                  <a
+                    href={OFFICIAL_RAIL_PORTALS.irctc.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-terracotta-500 text-white text-xs font-semibold hover:bg-terracotta-600 transition"
+                  >
+                    <span>Book on IRCTC</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+
+          {activeTab === 'bus' && (
+            <div className="space-y-5 anim-fade-up">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 space-y-1">
+                  <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Primary Bus Hub</div>
+                  <div className="text-base font-bold text-slate-900 dark:text-white">
+                    {destination.connectivity.busHub}
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 space-y-1">
+                  <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    Official State Road Transport Operator
+                  </div>
+                  <div className="text-base font-bold text-peacock-600 dark:text-teal-300">
+                    {destination.connectivity.busOperator}
+                  </div>
+                </div>
+              </div>
+
+              {dynamicBuses.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400">
+                    Community &amp; Live Bus Schedules (From Supabase)
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {dynamicBuses.map((b) => (
+                      <div
+                        key={b.id}
+                        className="rounded-2xl border border-peacock-500/40 bg-peacock-500/5 p-4 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-slate-900 dark:text-white">{b.operator}</span>
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-peacock-500 text-white font-semibold">
+                            Updated
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-700 dark:text-slate-300">
+                          {b.service_type} &bull; {b.route}
+                        </div>
+                        <div className="text-xs font-semibold text-peacock-600 dark:text-teal-300">
+                          {b.frequency}
+                          {b.approx_fare ? ` • ${b.approx_fare}` : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Book official state transport Volvo / Deluxe / Ordinary buses directly:
+                </span>
+                <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+                  <a
+                    href={destination.connectivity.busPortalUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-peacock-500 text-white text-xs font-semibold hover:bg-peacock-600 transition"
+                  >
+                    <span>Open Official State RTC Portal</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                  <a
+                    href={OFFICIAL_RAIL_PORTALS.irctcBus.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-peacock-500 transition"
+                  >
+                    <span>IRCTC Bus Portal</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       </section>
 
-      {/* PHOTO GALLERY LIGHTBOX MODAL (Touch Swipe + Keyboard) */}
+      {/* PHOTO GALLERY LIGHTBOX MODAL */}
       {lightboxIndex !== null && validGallery[lightboxIndex] && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"

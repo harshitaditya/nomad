@@ -110,7 +110,6 @@ const CURATED_HINTS = {
   dwarka: { stationCode: 'DWK', stationName: 'Dwarka Railway Station', dist: 'City Center', state: 'Gujarat', regionSlug: null },
 };
 
-// Checked ONLY against filename and title (never the host domain upload.wikimedia.org)
 const BAD_IMAGE_PATTERNS = [
   'map',
   'locator',
@@ -310,6 +309,15 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
+function formatDurationMinutes(totalMins) {
+  const mins = Math.max(15, Math.round(totalMins));
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  if (hrs === 0) return `${rem}m`;
+  if (rem === 0) return `${hrs}h`;
+  return `${hrs}h ${rem}m`;
+}
+
 function detectStateFromText(text) {
   if (!text) return null;
   const lower = text.toLowerCase();
@@ -494,7 +502,6 @@ async function buildPhotoGallery(leadPhoto, title, stateName, mediaItems, lat, l
     if (gallery.length >= 8) break;
   }
 
-  // Supplement with geotagged Wikimedia Commons photos (10 km radius)
   if (gallery.length < 8 && lat !== null && lon !== null) {
     const commonsGeoUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=geosearch&ggscoord=${lat}|${lon}&ggsradius=10000&ggsnamespace=6&ggslimit=16&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=960&format=json`;
     const commonsRes = await safeFetchJson(commonsGeoUrl, 6000);
@@ -513,7 +520,6 @@ async function buildPhotoGallery(leadPhoto, title, stateName, mediaItems, lat, l
     }
   }
 
-  // Fallback: Wikimedia Commons file search by title + state
   if (gallery.length < 6) {
     const shortName = title.split(',')[0].trim();
     const commonsSearchUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(
@@ -665,7 +671,6 @@ async function resolveNearestRailhead(rawQuery, district, stateCulture, lat, lon
     }
   }
 
-  // 1. Direct RailCore station search by place name
   let matches = await searchStationsByName(rawQuery, 6);
   if (matches.length === 0 && district && district.toLowerCase() !== rawQuery.toLowerCase()) {
     matches = await searchStationsByName(district, 6);
@@ -688,7 +693,6 @@ async function resolveNearestRailhead(rawQuery, district, stateCulture, lat, lon
     };
   }
 
-  // 2. Overpass nearby station lookup + match back to RailCore
   if (lat !== null && lon !== null) {
     const overpassQuery = `[out:json][timeout:4];node["railway"="station"](around:90000,${lat},${lon});out 8;`;
     const overpassUrl = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(overpassQuery)}`;
@@ -719,7 +723,6 @@ async function resolveNearestRailhead(rawQuery, district, stateCulture, lat, lon
     }
   }
 
-  // 3. State major rail hubs fallback
   const hubs = stateCulture.majorRailHubs || [];
   if (hubs.length > 0) {
     return {
@@ -740,6 +743,42 @@ async function resolveNearestRailhead(rawQuery, district, stateCulture, lat, lon
   };
 }
 
+function buildDetailedHowToGoSteps({ title, stateCulture, railInfo, busHub }) {
+  const shortTitle = title.split(',')[0].trim();
+  const isDirectStation = /direct|city center/i.test(railInfo.distanceLabel);
+  const altList =
+    railInfo.alternates && railInfo.alternates.length > 0
+      ? ` Nearby alternative stations: ${railInfo.alternates.map((s) => `${s.name} (${s.code})`).join(', ')}.`
+      : '';
+
+  return [
+    {
+      title: 'Step 1: Set Your Starting Point & Pick Mode (Train vs Road)',
+      detail: `Use the route map on the left ("Use My Current Location" or type your city) to see highway distance and driving time to ${shortTitle}. For journeys under 300 km, ${stateCulture.busOperator} buses or road drives are quick; for longer trips across India, take a train first.`,
+    },
+    {
+      title: `Step 2: Reach ${railInfo.primaryName} (${railInfo.primaryCode}) by Train`,
+      detail: isDirectStation
+        ? `${shortTitle} has direct train connectivity at ${railInfo.primaryName} (${railInfo.primaryCode}). Search live trains, timings, and class fares directly in the Trains section below.${altList}`
+        : `Take a long-distance express train to ${railInfo.primaryName} (${railInfo.primaryCode}), located ${railInfo.distanceLabel} from ${shortTitle}.${altList}`,
+    },
+    {
+      title: `Step 3: Overnight & Intercity Buses via ${stateCulture.busOperator}`,
+      detail: `Official state buses (${stateCulture.busOperator} AC Volvo, Deluxe, and Ordinary coaches) connect ${busHub} with major cities across ${stateCulture.state} and neighboring states. Check official timetables in the Bus tab below.`,
+    },
+    {
+      title: `Step 4: Station / Bus Stand to Main City & Hotel (Last Mile)`,
+      detail: isDirectStation
+        ? `Outside ${railInfo.primaryCode} station and ${busHub}, prepaid auto-rickshaws, e-rickshaws, app cabs, and local city buses reach hotels and heritage areas within 10–25 minutes.`
+        : `From ${railInfo.primaryCode} or the highway hub, board a local ${stateCulture.busOperator} connecting bus or hire a shared taxi / private cab for the scenic ${railInfo.distanceLabel} stretch into ${shortTitle}.`,
+    },
+    {
+      title: `Step 5: Best Local Sightseeing Order (${stateCulture.bestSeason})`,
+      detail: `Explore busy Must-Visit forts, temples, or markets early morning (6:30–10:00 AM) when weather and crowds are mildest, then visit quiet Hidden Gems and viewpoints late afternoon before sunset.`,
+    },
+  ];
+}
+
 function buildOverviewParagraphs(summaryText, extendedText) {
   const source = extendedText && extendedText.length > summaryText.length ? extendedText : summaryText;
   const cleaned = source
@@ -748,6 +787,93 @@ function buildOverviewParagraphs(summaryText, extendedText) {
     .map((p) => p.trim())
     .filter((p) => p.length > 45);
   return cleaned.slice(0, 3);
+}
+
+export async function computeTravelRoute({ fromLat, fromLon, fromName, toLat, toLon, toName }) {
+  let sLat = Number.isFinite(Number(fromLat)) ? Number(fromLat) : null;
+  let sLon = Number.isFinite(Number(fromLon)) ? Number(fromLon) : null;
+  let dLat = Number.isFinite(Number(toLat)) ? Number(toLat) : null;
+  let dLon = Number.isFinite(Number(toLon)) ? Number(toLon) : null;
+
+  let originLabel = String(fromName || '').trim();
+  const destLabel = String(toName || 'Destination').trim();
+
+  if ((sLat === null || sLon === null) && originLabel) {
+    const nomFrom = await safeFetchJson(
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
+        originLabel,
+      )}&countrycodes=in&format=jsonv2&addressdetails=1&limit=1`,
+      5500,
+    );
+    if (Array.isArray(nomFrom) && nomFrom[0]) {
+      sLat = Number(nomFrom[0].lat);
+      sLon = Number(nomFrom[0].lon);
+      originLabel = nomFrom[0].name || originLabel;
+    }
+  } else if (sLat !== null && sLon !== null && !originLabel) {
+    const rev = await safeFetchJson(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${sLat}&lon=${sLon}`,
+      4500,
+    );
+    const addr = rev?.address || {};
+    const cityPart = addr.city || addr.town || addr.village || addr.state_district || addr.suburb || 'Your Current Location';
+    originLabel = addr.state ? `${cityPart}, ${addr.state}` : cityPart;
+  }
+
+  if ((dLat === null || dLon === null) && destLabel) {
+    const nomTo = await safeFetchJson(
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
+        destLabel,
+      )}&countrycodes=in&format=jsonv2&addressdetails=1&limit=1`,
+      5500,
+    );
+    if (Array.isArray(nomTo) && nomTo[0]) {
+      dLat = Number(nomTo[0].lat);
+      dLon = Number(nomTo[0].lon);
+    }
+  }
+
+  if (!Number.isFinite(sLat) || !Number.isFinite(sLon) || !Number.isFinite(dLat) || !Number.isFinite(dLon)) {
+    throw new Error('Could not resolve coordinates for starting city or destination in India.');
+  }
+
+  const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${sLon},${sLat};${dLon},${dLat}?overview=simplified&geometries=geojson`;
+  const osrmRes = await safeFetchJson(osrmUrl, 6000);
+  const osrmRoute = Array.isArray(osrmRes?.routes) && osrmRes.routes[0] ? osrmRes.routes[0] : null;
+
+  let distanceKm = 0;
+  let roadDurationText = '';
+  let path = [];
+  let mode = 'road-osrm';
+
+  if (osrmRoute && Array.isArray(osrmRoute.geometry?.coordinates)) {
+    distanceKm = Math.max(1, Math.round(osrmRoute.distance / 1000));
+    // Indian highways typically average ~50-55 km/h including breaks; OSRM raw highway durations tend to run ~15% faster
+    const adjustedMins = Math.round((osrmRoute.duration / 60) * 1.15);
+    roadDurationText = formatDurationMinutes(adjustedMins);
+    path = osrmRoute.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+  } else {
+    const straight = haversineKm(sLat, sLon, dLat, dLon);
+    distanceKm = Math.max(1, Math.round(straight * 1.25));
+    roadDurationText = formatDurationMinutes((distanceKm / 48) * 60);
+    path = [
+      [sLat, sLon],
+      [dLat, dLon],
+    ];
+    mode = 'estimated';
+  }
+
+  const estTrainText = formatDurationMinutes((distanceKm / 58) * 60);
+
+  return {
+    from: { name: originLabel || 'Your Location', lat: sLat, lon: sLon },
+    to: { name: destLabel, lat: dLat, lon: dLon },
+    distanceKm,
+    durationText: roadDurationText,
+    estTrainText,
+    mode,
+    path,
+  };
 }
 
 export async function buildDynamicDestination(rawQuery) {
@@ -762,6 +888,8 @@ export async function buildDynamicDestination(rawQuery) {
   ]);
 
   const overviewParagraphs = buildOverviewParagraphs(geo.summaryText, geo.extendedText);
+  const shortName = geo.title.split(',')[0].trim();
+  const busHub = `${shortName} Bus Stand`;
 
   return {
     slug: cleanQ.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
@@ -778,7 +906,7 @@ export async function buildDynamicDestination(rawQuery) {
       nearestStationName: railInfo.primaryName,
       nearestStationCode: railInfo.primaryCode,
       nearestStationDistance: railInfo.distanceLabel,
-      busHub: `${geo.title.split(',')[0]} Central Bus Stand / ${stateCulture.busOperator}`,
+      busHub: `${shortName} Central Bus Stand / ${stateCulture.busOperator}`,
       busOperator: stateCulture.busOperator,
       busPortalUrl: stateCulture.busPortalUrl,
       bestTime: stateCulture.bestSeason,
@@ -800,23 +928,15 @@ export async function buildDynamicDestination(rawQuery) {
       primaryStationName: railInfo.primaryName,
       distanceLabel: railInfo.distanceLabel,
       alternateStations: railInfo.alternates,
-      busHub: `${geo.title.split(',')[0]} Bus Stand`,
+      busHub,
       busOperator: stateCulture.busOperator,
       busPortalUrl: stateCulture.busPortalUrl,
-      stepByStep: [
-        {
-          title: `Step 1: Reach ${railInfo.primaryName} (${railInfo.primaryCode})`,
-          detail: `Use the Live Train checker below to find trains from your starting station to ${railInfo.primaryCode} (${railInfo.distanceLabel}), or take an intercity ${stateCulture.busOperator} bus.`,
-        },
-        {
-          title: `Step 2: Local Transfer into ${geo.title}`,
-          detail: `From ${railInfo.primaryCode} or the main bus stand, take a local state bus, shared cab, or auto-rickshaw into ${geo.title}.`,
-        },
-        {
-          title: `Step 3: Explore Must-Visit & Hidden Spots`,
-          detail: `Start early morning for major landmarks and pair them with nearby hidden viewpoints, villages, or waterfalls listed above.`,
-        },
-      ],
+      stepByStep: buildDetailedHowToGoSteps({
+        title: geo.title,
+        stateCulture,
+        railInfo,
+        busHub,
+      }),
     },
   };
 }
