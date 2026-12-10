@@ -183,6 +183,24 @@ const NON_SIGHT_PATTERNS = [
   'monorail',
 ];
 
+const NON_PLACE_TITLE_PENALTIES = [
+  'varkey',
+  ' tea',
+  'silk',
+  'film',
+  'dispute',
+  'verdict',
+  'annexation',
+  'daman and diu',
+  'poisoning',
+  'telescope',
+  'limited',
+  'railways',
+  'himalayan railway',
+  'observatory',
+  'football club',
+];
+
 const HIDDEN_KEYWORDS = [
   'stepwell',
   'kund',
@@ -316,21 +334,34 @@ function rankWikiCandidates(searchItems, rawQuery, stateHint) {
     seen.add(title);
 
     const tLower = title.toLowerCase();
-    const snippet = String(item.snippet || '').toLowerCase();
+    const snippet = String(item.snippet || '')
+      .replace(/<[^>]*>/g, '')
+      .toLowerCase();
     let score = 0;
 
-    if (tLower === qLower) score += 45;
-    else if (tLower === `${qLower}, ${stateLower}`) score += 75;
-    else if (tLower.startsWith(`${qLower},`)) score += 50;
-    else if (tLower.startsWith(qLower)) score += 25;
-    else if (tLower.includes(qLower)) score += 12;
+    if (tLower === qLower) score += 150;
+    else if (stateLower && tLower === `${qLower}, ${stateLower}`) score += 165;
+    else if (tLower === `${qLower}, india`) score += 145;
+    else if (tLower.startsWith(`${qLower},`)) score += 85;
+    else if (tLower.startsWith(qLower)) score += 20;
+    else if (tLower.includes(qLower)) score += 10;
 
     if (stateLower && (tLower.includes(stateLower) || snippet.includes(stateLower))) {
       score += 45;
     }
+    if (
+      snippet.includes('city in') ||
+      snippet.includes('town in') ||
+      snippet.includes('hill station') ||
+      snippet.includes('state in') ||
+      snippet.includes('municipality')
+    ) {
+      score += 35;
+    }
     if (snippet.includes('india')) score += 15;
-    if (tLower.includes('disambiguation') || snippet.includes('may refer to')) score -= 120;
-    if (NON_SIGHT_PATTERNS.some((p) => tLower.includes(p))) score -= 35;
+    if (tLower.includes('disambiguation') || snippet.includes('may refer to')) score -= 200;
+    if (NON_SIGHT_PATTERNS.some((p) => tLower.includes(p))) score -= 50;
+    if (NON_PLACE_TITLE_PENALTIES.some((p) => tLower.includes(p))) score -= 90;
 
     candidates.push({ title, score });
   }
@@ -604,7 +635,6 @@ async function discoverNearbyPlaces(mainTitle, stateName, lat, lon) {
   };
 
   let places = buildCardsFromRadius(45);
-  // Widen up to 90 km for sprawling Himalayan valleys, deserts, or islands if tight 45 km yields < 3 spots
   if (places.length < 3) {
     places = buildCardsFromRadius(90);
   }
