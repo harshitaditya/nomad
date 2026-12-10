@@ -143,19 +143,22 @@ export async function searchStationsByName(query, limit = 6) {
     const { ok, json } = await fetchJsonWithTimeout(url, { 'X-RailCore-Key': cfg.apiKey }, 6000);
     if (!ok || json?.success === false) return [];
 
-    const raw = Array.isArray(json?.data)
-      ? json.data
-      : Array.isArray(json?.data?.stations)
-        ? json.data.stations
-        : Array.isArray(json?.stations)
-          ? json.stations
-          : [];
+    const raw = Array.isArray(json?.data?.results)
+      ? json.data.results
+      : Array.isArray(json?.data)
+        ? json.data
+        : Array.isArray(json?.data?.stations)
+          ? json.data.stations
+          : Array.isArray(json?.stations)
+            ? json.stations
+            : [];
 
     return raw
       .map((s) => ({
         code: String(s.station_code || s.code || '').trim().toUpperCase(),
-        name: String(s.station_name || s.name || '').trim(),
+        name: String(s.display_name || s.station_name || s.name || '').trim(),
         state: s.state ? String(s.state) : null,
+        isMajor: Boolean(s.is_major),
       }))
       .filter((s) => Boolean(s.code) && Boolean(s.name));
   } catch {

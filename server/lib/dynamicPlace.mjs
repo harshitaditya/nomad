@@ -43,6 +43,7 @@ const CURATED_HINTS = {
   puducherry: { stationCode: 'PDY', stationName: 'Puducherry Railway Station', dist: 'City Center', state: 'Puducherry', regionSlug: null },
 };
 
+// Checked ONLY against filename and title (never the host domain upload.wikimedia.org)
 const BAD_IMAGE_PATTERNS = [
   'map',
   'locator',
@@ -59,13 +60,14 @@ const BAD_IMAGE_PATTERNS = [
   'ambox',
   'question_book',
   'commons-logo',
-  'wikimedia',
+  'wikimedia-logo',
+  'wikimedia_logo',
   'blank',
   'graph',
   'location',
-  'district',
   'administrative',
   'census',
+  'route_map',
 ];
 
 const NON_SIGHT_PATTERNS = [
@@ -93,6 +95,12 @@ const NON_SIGHT_PATTERNS = [
   'highway',
   'lok sabha',
   'vidhan sabha',
+  'stadium',
+  'institute',
+  'bombing',
+  'bombings',
+  'metro',
+  'disambiguation',
 ];
 
 const HIDDEN_KEYWORDS = [
@@ -122,7 +130,7 @@ const HIDDEN_KEYWORDS = [
   'pass',
 ];
 
-async function safeFetchJson(url, timeoutMs = 6000) {
+async function safeFetchJson(url, timeoutMs = 6500) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -151,15 +159,23 @@ function normalizeUrl(raw) {
 
 function isGoodPhoto(url, title = '') {
   if (!url) return false;
-  const lowerUrl = url.toLowerCase();
-  const lowerTitle = title.toLowerCase();
+  const pathOnly = url.split('?')[0];
+  const lowerPath = pathOnly.toLowerCase();
+  const filename = (lowerPath.split('/').pop() || '').toLowerCase();
+  const lowerTitle = String(title || '').toLowerCase();
+
   const validExt =
-    lowerUrl.includes('.jpg') ||
-    lowerUrl.includes('.jpeg') ||
-    lowerUrl.includes('.png') ||
-    lowerUrl.includes('.webp');
+    lowerPath.endsWith('.jpg') ||
+    lowerPath.endsWith('.jpeg') ||
+    lowerPath.endsWith('.png') ||
+    lowerPath.endsWith('.webp') ||
+    lowerPath.includes('.jpg/') ||
+    lowerPath.includes('.jpeg/') ||
+    lowerPath.includes('.png/') ||
+    lowerPath.includes('.webp/');
+
   if (!validExt) return false;
-  return !BAD_IMAGE_PATTERNS.some((pat) => lowerUrl.includes(pat) || lowerTitle.includes(pat));
+  return !BAD_IMAGE_PATTERNS.some((pat) => filename.includes(pat) || lowerTitle.includes(pat));
 }
 
 function cleanCaption(raw, fallback) {
@@ -199,23 +215,53 @@ function detectStateFromText(text) {
   return null;
 }
 
-function pickBestWikiTitle(searchItems, rawQuery) {
-  if (!Array.isArray(searchItems) || searchItems.length === 0) return null;
+function rankWikiCandidates(searchItems, rawQuery, stateHint) {
+  if (!Array.isArray(searchItems) || searchItems.length === 0) return [];
   const qLower = rawQuery.trim().toLowerCase();
-  const scored = searchItems.map((item) => {
-    const title = String(item.title || '');
+  const stateLower = stateHint ? stateHint.toLowerCase() : '';
+  const seen = new Set();
+  const candidates = [];
+
+  for (const item of searchItems) {
+    const title = String(item.title || '').trim();
+    if (!title || seen.has(title)) continue;
+    seen.add(title);
+
     const tLower = title.toLowerCase();
     const snippet = String(item.snippet || '').toLowerCase();
     let score = 0;
-    if (tLower === qLower) score += 50;
-    else if (tLower.startsWith(qLower)) score += 30;
-    else if (tLower.includes(qLower)) score += 15;
+
+    if (tLower === qLower) score += 45;
+    else if (tLower === `${qLower}, ${stateLower}`) score += 75;
+    else if (tLower.startsWith(`${qLower},`)) score += 50;
+    else if (tLower.startsWith(qLower)) score += 25;
+    else if (tLower.includes(qLower)) score += 12;
+
+    if (stateLower && (tLower.includes(stateLower) || snippet.includes(stateLower))) {
+      score += 45;
+    }
     if (snippet.includes('india')) score += 15;
-    if (NON_SIGHT_PATTERNS.some((p) => tLower.includes(p))) score -= 25;
-    return { title, score };
-  });
-  scored.sort((a, b) => b.score - a.score);
-  return scored[0]?.title || null;
+    if (tLower.includes('disambiguation') || snippet.includes('may refer to')) score -= 120;
+    if (NON_SIGHT_PATTERNS.some((p) => tLower.includes(p))) score -= 35;
+
+    candidates.push({ title, score });
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates.map((c) => c.title);
+}
+
+async function fetchWikiArticleBundle(wikiTitle) {
+  const encodedTitle = encodeURIComponent(wikiTitle.replace(/ /g, '_'));
+  const [summary, mediaList, detailExtract] = await Promise.all([
+    safeFetchJson(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodedTitle}`, 6000),
+    safeFetchJson(`https://en.wikipedia.org/api/rest_v1/page/media-list/${encodedTitle}`, 6000),
+    safeFetchJson(
+      `https://en.wikipedia.org/w/api.php?action=query&prop=extracts|coordinates|pageimages&exintro=false&explaintext=true&exchars=1800&piprop=original&titles=${encodedTitle}&format=json`,
+      6000,
+    ),
+  ]);
+  return { summary, mediaList, detailExtract };
 }
 
 async function resolveGeoAndWiki(query) {
@@ -223,37 +269,45 @@ async function resolveGeoAndWiki(query) {
   const nominatimUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
     cleanQ,
   )}&countrycodes=in&format=jsonv2&addressdetails=1&limit=3`;
-  const wikiSearchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+  const wikiIndiaUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
     `${cleanQ} India`,
   )}&srlimit=6&format=json`;
-  const wikiDirectSearchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+  const wikiDirectUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
     cleanQ,
   )}&srlimit=5&format=json`;
 
   const [nomRes, wikiIndiaRes, wikiDirectRes] = await Promise.all([
-    safeFetchJson(nominatimUrl, 5500),
-    safeFetchJson(wikiSearchUrl, 5500),
-    safeFetchJson(wikiDirectSearchUrl, 5500),
+    safeFetchJson(nominatimUrl, 6000),
+    safeFetchJson(wikiIndiaUrl, 6000),
+    safeFetchJson(wikiDirectUrl, 6000),
   ]);
 
   const nomTop = Array.isArray(nomRes) && nomRes.length > 0 ? nomRes[0] : null;
+  const rawStateFromNom = nomTop?.address?.state || nomTop?.address?.['ISO3166-2-lvl4'] || null;
+  const stateHint =
+    rawStateFromNom && !String(rawStateFromNom).startsWith('IN-') ? String(rawStateFromNom) : null;
+
   const combinedWiki = [
-    ...(Array.isArray(wikiDirectRes?.query?.search) ? wikiDirectRes.query.search : []),
     ...(Array.isArray(wikiIndiaRes?.query?.search) ? wikiIndiaRes.query.search : []),
+    ...(Array.isArray(wikiDirectRes?.query?.search) ? wikiDirectRes.query.search : []),
   ];
 
-  const wikiTitle = pickBestWikiTitle(combinedWiki, cleanQ) || cleanQ;
-  const encodedTitle = encodeURIComponent(wikiTitle.replace(/ /g, '_'));
+  const rankedTitles = rankWikiCandidates(combinedWiki, cleanQ, stateHint);
+  const firstTitle = rankedTitles[0] || (stateHint ? `${cleanQ}, ${stateHint}` : cleanQ);
 
-  const [summary, mediaList, detailExtract] = await Promise.all([
-    safeFetchJson(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodedTitle}`, 5500),
-    safeFetchJson(`https://en.wikipedia.org/api/rest_v1/page/media-list/${encodedTitle}`, 5500),
-    safeFetchJson(
-      `https://en.wikipedia.org/w/api.php?action=query&prop=extracts|coordinates|pageimages&exintro=false&explaintext=true&exchars=1800&piprop=original&titles=${encodedTitle}&format=json`,
-      5500,
-    ),
-  ]);
+  let bundle = await fetchWikiArticleBundle(firstTitle);
 
+  // If the top Wikipedia hit turned out to be a disambiguation page, retry with the next candidate
+  if (bundle.summary?.type === 'disambiguation') {
+    const fallbackTitle =
+      rankedTitles.find((t) => t !== firstTitle && !t.toLowerCase().includes('disambiguation')) ||
+      (stateHint ? `${cleanQ}, ${stateHint}` : null);
+    if (fallbackTitle) {
+      bundle = await fetchWikiArticleBundle(fallbackTitle);
+    }
+  }
+
+  const { summary, mediaList, detailExtract } = bundle;
   const pagesObj = detailExtract?.query?.pages || {};
   const firstPage = Object.values(pagesObj)[0] || {};
 
@@ -269,9 +323,8 @@ async function resolveGeoAndWiki(query) {
   const summaryText = String(summary?.extract || '').trim();
   const extendedText = String(firstPage?.extract || '').trim();
 
-  const stateFromNom = nomTop?.address?.state || nomTop?.address?.['ISO3166-2-lvl4'] || null;
   const stateName =
-    (stateFromNom && !String(stateFromNom).startsWith('IN-') ? String(stateFromNom) : null) ||
+    stateHint ||
     detectStateFromText(`${summaryText} ${extendedText} ${nomTop?.display_name || ''}`) ||
     'India';
 
@@ -292,7 +345,7 @@ async function resolveGeoAndWiki(query) {
   };
 }
 
-async function buildPhotoGallery(leadPhoto, title, mediaItems, lat, lon) {
+async function buildPhotoGallery(leadPhoto, title, stateName, mediaItems, lat, lon) {
   const seenUrls = new Set();
   const gallery = [];
 
@@ -306,7 +359,7 @@ async function buildPhotoGallery(leadPhoto, title, mediaItems, lat, lon) {
   };
 
   if (leadPhoto) {
-    pushPhoto(leadPhoto, `${title} view`);
+    pushPhoto(leadPhoto, `${title}, ${stateName}`);
   }
 
   for (const item of mediaItems) {
@@ -314,23 +367,47 @@ async function buildPhotoGallery(leadPhoto, title, mediaItems, lat, lon) {
     const srcset = Array.isArray(item.srcset) ? item.srcset : [];
     const bestSrc = srcset.length > 0 ? normalizeUrl(srcset[srcset.length - 1]?.src) : null;
     const rawCaption = item.caption?.text || cleanFileTitle(item.title);
-    if (bestSrc && isGoodPhoto(bestSrc, item.title)) {
+    if (bestSrc) {
       pushPhoto(bestSrc, rawCaption);
     }
     if (gallery.length >= 8) break;
   }
 
-  // Supplement with geotagged Wikimedia Commons photos if gallery has < 5 photos
-  if (gallery.length < 5 && lat !== null && lon !== null) {
-    const commonsUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=geosearch&ggscoord=${lat}|${lon}&ggsradius=10000&ggsnamespace=6&ggslimit=16&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=960&format=json`;
-    const commonsRes = await safeFetchJson(commonsUrl, 5500);
+  // Supplement with geotagged Wikimedia Commons photos (10 km radius)
+  if (gallery.length < 8 && lat !== null && lon !== null) {
+    const commonsGeoUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=geosearch&ggscoord=${lat}|${lon}&ggsradius=10000&ggsnamespace=6&ggslimit=16&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=960&format=json`;
+    const commonsRes = await safeFetchJson(commonsGeoUrl, 6000);
     const pages = Object.values(commonsRes?.query?.pages || {});
     for (const p of pages) {
       const info = Array.isArray(p.imageinfo) ? p.imageinfo[0] : null;
       if (!info) continue;
       if (typeof info.width === 'number' && info.width < 500) continue;
       const chosenUrl = normalizeUrl(info.thumburl || info.url);
-      const desc = info.extmetadata?.ObjectName?.value || info.extmetadata?.ImageDescription?.value || cleanFileTitle(p.title);
+      const desc =
+        info.extmetadata?.ObjectName?.value ||
+        info.extmetadata?.ImageDescription?.value ||
+        cleanFileTitle(p.title);
+      pushPhoto(chosenUrl, desc);
+      if (gallery.length >= 8) break;
+    }
+  }
+
+  // Fallback: Wikimedia Commons file search by title + state
+  if (gallery.length < 6) {
+    const commonsSearchUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(
+      `${title} ${stateName === 'India' ? '' : stateName}`,
+    )}&gsrlimit=12&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=960&format=json`;
+    const commonsSearchRes = await safeFetchJson(commonsSearchUrl, 6000);
+    const pages = Object.values(commonsSearchRes?.query?.pages || {});
+    for (const p of pages) {
+      const info = Array.isArray(p.imageinfo) ? p.imageinfo[0] : null;
+      if (!info) continue;
+      if (typeof info.width === 'number' && info.width < 500) continue;
+      const chosenUrl = normalizeUrl(info.thumburl || info.url);
+      const desc =
+        info.extmetadata?.ObjectName?.value ||
+        info.extmetadata?.ImageDescription?.value ||
+        cleanFileTitle(p.title);
       pushPhoto(chosenUrl, desc);
       if (gallery.length >= 8) break;
     }
@@ -340,54 +417,92 @@ async function buildPhotoGallery(leadPhoto, title, mediaItems, lat, lon) {
   return { heroImage, gallery };
 }
 
-async function discoverNearbyPlaces(mainTitle, lat, lon) {
-  if (lat === null || lon === null) return [];
+async function discoverNearbyPlaces(mainTitle, stateName, lat, lon) {
+  const shortMain = mainTitle.split(',')[0].trim();
 
-  const geoUrl = `https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}|${lon}&gsradius=25000&gslimit=22&format=json`;
-  const geoRes = await safeFetchJson(geoUrl, 5500);
-  const candidates = Array.isArray(geoRes?.query?.geosearch) ? geoRes.query.geosearch : [];
+  // Combine Wikipedia 10 km geosearch + targeted landmark search (captures iconic forts/waterfalls even 12-40 km away)
+  const requests = [
+    safeFetchJson(
+      `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+        `${shortMain} ${stateName === 'India' ? '' : stateName} tourism temple fort palace lake waterfall cave garden`,
+      )}&srlimit=12&format=json`,
+      6000,
+    ),
+  ];
 
-  const filtered = candidates.filter((c) => {
-    const t = String(c.title || '');
-    const lower = t.toLowerCase();
-    if (lower === mainTitle.toLowerCase()) return false;
+  if (lat !== null && lon !== null) {
+    requests.unshift(
+      safeFetchJson(
+        `https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}|${lon}&gsradius=10000&gslimit=25&format=json`,
+        6000,
+      ),
+    );
+  }
+
+  const results = await Promise.all(requests);
+  const geoList = lat !== null && lon !== null && Array.isArray(results[0]?.query?.geosearch) ? results[0].query.geosearch : [];
+  const searchList = Array.isArray((lat !== null && lon !== null ? results[1] : results[0])?.query?.search)
+    ? (lat !== null && lon !== null ? results[1] : results[0]).query.search
+    : [];
+
+  const candidateIds = [];
+  const seenIds = new Set();
+
+  const acceptTitle = (t) => {
+    const lower = String(t || '').toLowerCase();
+    if (!lower) return false;
+    if (lower === mainTitle.toLowerCase() || lower === shortMain.toLowerCase()) return false;
     return !NON_SIGHT_PATTERNS.some((pat) => lower.includes(pat));
-  });
+  };
 
-  if (filtered.length === 0) return [];
+  for (const item of [...searchList, ...geoList]) {
+    if (!item?.pageid || seenIds.has(item.pageid)) continue;
+    if (!acceptTitle(item.title)) continue;
+    seenIds.add(item.pageid);
+    candidateIds.push(item.pageid);
+    if (candidateIds.length >= 16) break;
+  }
 
-  const topIds = filtered
-    .slice(0, 14)
-    .map((c) => c.pageid)
-    .join('|');
+  if (candidateIds.length === 0) return [];
 
-  const detailsUrl = `https://en.wikipedia.org/w/api.php?action=query&pageids=${topIds}&prop=pageimages|extracts|coordinates&piprop=thumbnail&pithumbsize=720&exintro=true&explaintext=true&exsentences=2&format=json`;
-  const detailsRes = await safeFetchJson(detailsUrl, 5500);
+  const detailsUrl = `https://en.wikipedia.org/w/api.php?action=query&pageids=${candidateIds.join(
+    '|',
+  )}&prop=pageimages|extracts|coordinates&piprop=thumbnail&pithumbsize=720&exintro=true&explaintext=true&exsentences=2&format=json`;
+  const detailsRes = await safeFetchJson(detailsUrl, 6000);
   const pages = Object.values(detailsRes?.query?.pages || {});
 
-  const places = pages
-    .filter((p) => p.title && p.extract && p.extract.length > 40)
-    .map((p, idx) => {
-      const name = String(p.title);
-      const lower = `${name} ${p.extract}`.toLowerCase();
-      const isHidden = HIDDEN_KEYWORDS.some((kw) => lower.includes(kw)) || idx >= 4;
-      const pLat = p.coordinates?.[0]?.lat;
-      const pLon = p.coordinates?.[0]?.lon;
-      const distKm =
-        typeof pLat === 'number' && typeof pLon === 'number' ? haversineKm(lat, lon, pLat, pLon) : null;
+  const places = [];
+  for (const p of pages) {
+    const name = String(p.title || '').trim();
+    const extract = String(p.extract || '').trim();
+    if (!name || extract.length < 40) continue;
 
-      const thumb = normalizeUrl(p.thumbnail?.source);
+    const pLat = p.coordinates?.[0]?.lat;
+    const pLon = p.coordinates?.[0]?.lon;
+    const distKm =
+      lat !== null && lon !== null && typeof pLat === 'number' && typeof pLon === 'number'
+        ? haversineKm(lat, lon, pLat, pLon)
+        : null;
 
-      return {
-        slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
-        name,
-        category: isHidden ? 'hidden' : 'must',
-        distanceLabel: distKm !== null ? (distKm === 0 ? 'City Center' : `${distKm} km from center`) : 'Nearby',
-        summary: String(p.extract).trim(),
-        imageUrl: thumb && isGoodPhoto(thumb, name) ? thumb : null,
-      };
-    })
-    .slice(0, 8);
+    // Exclude far-away false search hits (> 120 km) when coordinates are known
+    if (distKm !== null && distKm > 120) continue;
+
+    const lower = `${name} ${extract}`.toLowerCase();
+    const isHidden = HIDDEN_KEYWORDS.some((kw) => lower.includes(kw)) || places.length >= 4;
+    const thumb = normalizeUrl(p.thumbnail?.source);
+
+    places.push({
+      slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+      name,
+      category: isHidden ? 'hidden' : 'must',
+      distanceLabel:
+        distKm !== null ? (distKm === 0 ? 'City Center' : `${distKm} km from center`) : `Around ${shortMain}`,
+      summary: extract,
+      imageUrl: thumb && isGoodPhoto(thumb, name) ? thumb : null,
+    });
+
+    if (places.length >= 8) break;
+  }
 
   return places;
 }
@@ -414,7 +529,9 @@ async function resolveNearestRailhead(rawQuery, district, stateCulture, lat, lon
 
   if (matches.length > 0) {
     const preferred =
-      matches.find((m) => /junction|\bjn\b|city|central|terminus/i.test(m.name)) || matches[0];
+      matches.find((m) => m.isMajor) ||
+      matches.find((m) => /junction|\bjn\b|city|central|terminus/i.test(m.name)) ||
+      matches[0];
     return {
       primaryCode: preferred.code,
       primaryName: preferred.name,
@@ -431,7 +548,7 @@ async function resolveNearestRailhead(rawQuery, district, stateCulture, lat, lon
   if (lat !== null && lon !== null) {
     const overpassQuery = `[out:json][timeout:4];node["railway"="station"](around:90000,${lat},${lon});out 8;`;
     const overpassUrl = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(overpassQuery)}`;
-    const opRes = await safeFetchJson(overpassUrl, 4500);
+    const opRes = await safeFetchJson(overpassUrl, 5000);
     const elements = Array.isArray(opRes?.elements) ? opRes.elements : [];
 
     const withDist = elements
@@ -495,8 +612,8 @@ export async function buildDynamicDestination(rawQuery) {
   const stateCulture = getStateCulture(geo.stateName);
 
   const [{ heroImage, gallery }, places, railInfo] = await Promise.all([
-    buildPhotoGallery(geo.leadPhoto, geo.title, geo.mediaItems, geo.lat, geo.lon),
-    discoverNearbyPlaces(geo.title, geo.lat, geo.lon),
+    buildPhotoGallery(geo.leadPhoto, geo.title, stateCulture.state, geo.mediaItems, geo.lat, geo.lon),
+    discoverNearbyPlaces(geo.title, stateCulture.state, geo.lat, geo.lon),
     resolveNearestRailhead(cleanQ, geo.district, stateCulture, geo.lat, geo.lon),
   ]);
 
@@ -517,7 +634,7 @@ export async function buildDynamicDestination(rawQuery) {
       nearestStationName: railInfo.primaryName,
       nearestStationCode: railInfo.primaryCode,
       nearestStationDistance: railInfo.distanceLabel,
-      busHub: `${geo.title} Central Bus Stand / ${stateCulture.busOperator}`,
+      busHub: `${geo.title.split(',')[0]} Central Bus Stand / ${stateCulture.busOperator}`,
       busOperator: stateCulture.busOperator,
       busPortalUrl: stateCulture.busPortalUrl,
       bestTime: stateCulture.bestSeason,
@@ -539,7 +656,7 @@ export async function buildDynamicDestination(rawQuery) {
       primaryStationName: railInfo.primaryName,
       distanceLabel: railInfo.distanceLabel,
       alternateStations: railInfo.alternates,
-      busHub: `${geo.title} Bus Stand`,
+      busHub: `${geo.title.split(',')[0]} Bus Stand`,
       busOperator: stateCulture.busOperator,
       busPortalUrl: stateCulture.busPortalUrl,
       stepByStep: [
