@@ -1,4 +1,5 @@
-import { Compass, Moon, Sun } from 'lucide-react';
+import { useState } from 'react';
+import { Compass, Moon, Search, Sun } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 interface NavbarProps {
@@ -7,6 +8,7 @@ interface NavbarProps {
 }
 
 export function Navbar({ darkMode, onToggleTheme }: NavbarProps) {
+  const [quickPlace, setQuickPlace] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -21,10 +23,18 @@ export function Navbar({ darkMode, onToggleTheme }: NavbarProps) {
     document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const handleQuickSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = quickPlace.trim();
+    if (!cleaned) return;
+    setQuickPlace('');
+    navigate(`/destination/${encodeURIComponent(cleaned)}`);
+  };
+
   return (
     <header className="sticky top-0 z-40 border-b border-sand-200/80 dark:border-slate-800 bg-sand-50/90 dark:bg-indigoNight-950/90 backdrop-blur-md">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-        <Link to="/" className="flex items-center gap-2.5 group">
+        <Link to="/" className="flex items-center gap-2.5 group shrink-0">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-terracotta-500 to-amber-500 text-white flex items-center justify-center shadow-sm transition-transform duration-300 group-hover:scale-105 group-hover:rotate-3">
             <Compass className="w-5 h-5" />
           </div>
@@ -38,7 +48,21 @@ export function Navbar({ darkMode, onToggleTheme }: NavbarProps) {
           </div>
         </Link>
 
-        <nav className="flex items-center gap-1.5 sm:gap-3 text-xs sm:text-sm">
+        <form onSubmit={handleQuickSearch} className="hidden lg:flex items-center flex-1 max-w-xs mx-2">
+          <div className="relative w-full">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={quickPlace}
+              onChange={(e) => setQuickPlace(e.target.value)}
+              placeholder="Jump to any place (e.g. Jaipur)..."
+              aria-label="Jump to any Indian destination"
+              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-full border border-sand-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-terracotta-500"
+            />
+          </div>
+        </form>
+
+        <nav className="flex items-center gap-1.5 sm:gap-2.5 text-xs sm:text-sm shrink-0">
           <button
             type="button"
             onClick={() => jumpToSection('why-nomad')}

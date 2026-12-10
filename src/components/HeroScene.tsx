@@ -1,5 +1,6 @@
-import { ArrowDown, Compass, MapPin, Sparkles } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { ArrowDown, ArrowRight, Compass, MapPin, Search, Sparkles } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 
 interface HeroSceneProps {
   onExploreClick: () => void;
@@ -17,7 +18,22 @@ const CULTURAL_RIBBON = [
   'Chilika Dolphin Lagoons',
 ];
 
+const QUICK_DESTINATIONS = ['Jaipur', 'Manali', 'Hampi', 'Varanasi', 'Munnar', 'Udaipur'];
+
 export function HeroScene({ onExploreClick, onWhyClick }: HeroSceneProps) {
+  const [placeInput, setPlaceInput] = useState('');
+  const navigate = useNavigate();
+
+  const handleHeroSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = placeInput.trim();
+    if (!cleaned) {
+      onExploreClick();
+      return;
+    }
+    navigate(`/destination/${encodeURIComponent(cleaned)}`);
+  };
+
   return (
     <section className="relative overflow-hidden rounded-3xl border border-sand-200 dark:border-slate-800 bg-gradient-to-br from-amber-50/90 via-sand-50 to-teal-50/70 dark:from-indigoNight-900 dark:via-slate-900 dark:to-teal-950/40 shadow-sm">
       {/* Subtle Ambient Glows */}
@@ -25,36 +41,74 @@ export function HeroScene({ onExploreClick, onWhyClick }: HeroSceneProps) {
       <div className="pointer-events-none absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-peacock-500/15 blur-3xl" />
 
       <div className="relative p-6 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        {/* Left Copy */}
-        <div className="lg:col-span-7 space-y-6 anim-fade-up">
+        {/* Left Copy & Direct Place Launcher */}
+        <div className="lg:col-span-7 space-y-5 anim-fade-up">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-terracotta-500/30 bg-white/80 dark:bg-slate-900/75 text-xs font-semibold text-terracotta-700 dark:text-amber-300 shadow-sm">
             <Sparkles className="w-3.5 h-3.5" />
             <span>Rooted in India&rsquo;s Diversity &bull; Built for Today&rsquo;s Traveler</span>
           </div>
 
           <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 dark:text-white leading-[1.12]">
-            Find India&rsquo;s{' '}
-            <span className="text-terracotta-600 dark:text-amber-400">Iconic Heritage</span> &amp;{' '}
-            <span className="text-peacock-600 dark:text-teal-400">Hidden Corners</span> &mdash; Plus Every Train &amp; Bus to Get There.
+            Explore India&rsquo;s{' '}
+            <span className="text-terracotta-600 dark:text-amber-400">Living Culture</span>,{' '}
+            <span className="text-peacock-600 dark:text-teal-400">Real Galleries</span> &amp; Verified Rail/Bus Routes.
           </h1>
 
           <p className="text-sm sm:text-base text-slate-700 dark:text-slate-300 leading-relaxed max-w-2xl">
-            Enter any place in India. <strong className="text-slate-900 dark:text-white">Nomad</strong> reveals both the celebrated must-visit landmarks and quiet traditional villages or canyons around it&mdash;each linked straight to verified railheads, state buses, and step-by-step directions.
+            Type any city, hill station, heritage town, or hidden village in India.{' '}
+            <strong className="text-slate-900 dark:text-white">Nomad</strong> opens a dedicated destination page with a cultural hero story, real photos, local cuisine &amp; traditions, nearby gems, and live railway &amp; state bus connectivity.
           </p>
+
+          {/* Direct Destination Search Form */}
+          <form onSubmit={handleHeroSearch} className="space-y-2.5 max-w-xl">
+            <div className="flex flex-col sm:flex-row gap-2 p-1.5 rounded-2xl border border-sand-300 dark:border-slate-700 bg-white/95 dark:bg-slate-950/90 shadow-sm">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-terracotta-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={placeInput}
+                  onChange={(e) => setPlaceInput(e.target.value)}
+                  placeholder="Enter any place in India (e.g. Jaipur, Manali, Munnar, Leh)..."
+                  aria-label="Enter any place in India"
+                  className="w-full pl-10 pr-3 py-2.5 text-sm bg-transparent text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-sm font-semibold shadow-sm transition cursor-pointer shrink-0"
+              >
+                <span>Open Destination</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-slate-500 dark:text-slate-400 font-medium mr-1">Try opening:</span>
+              {QUICK_DESTINATIONS.map((place) => (
+                <Link
+                  key={place}
+                  to={`/destination/${encodeURIComponent(place)}`}
+                  className="px-2.5 py-1 rounded-full border border-sand-300 dark:border-slate-700 bg-white/75 dark:bg-slate-900/75 text-slate-700 dark:text-slate-200 hover:border-terracotta-500 hover:text-terracotta-600 dark:hover:text-amber-300 font-medium transition"
+                >
+                  {place}
+                </Link>
+              ))}
+            </div>
+          </form>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="button"
               onClick={onExploreClick}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-sm font-semibold shadow-md shadow-terracotta-500/20 transition transform hover:-translate-y-0.5 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-sand-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-slate-800 dark:text-slate-200 hover:border-terracotta-500 text-xs sm:text-sm font-semibold transition cursor-pointer"
             >
-              <span>Search a Place in India</span>
-              <ArrowDown className="w-4 h-4" />
+              <span>Browse Curated Regions</span>
+              <ArrowDown className="w-4 h-4 text-terracotta-500" />
             </button>
             <button
               type="button"
               onClick={onWhyClick}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-sand-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-slate-800 dark:text-slate-200 hover:border-terracotta-500 text-sm font-semibold transition cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-sand-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-slate-800 dark:text-slate-200 hover:border-terracotta-500 text-xs sm:text-sm font-semibold transition cursor-pointer"
             >
               <Compass className="w-4 h-4 text-terracotta-500" />
               <span>Why We Built Nomad</span>

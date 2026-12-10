@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Compass, Gem, Layers, MapPin, Search, Sparkles, Star } from 'lucide-react';
+import { ArrowRight, Camera, Compass, Gem, Layers, MapPin, Search, Sparkles, Star } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import { ALL_SPOTS, INDIA_REGIONS, type FlattenedSpot } from '../data/indiaPlaces';
 import type { SpotCategory, TravelVibe } from '../types/travel';
 import { PlaceCard } from './PlaceCard';
@@ -13,6 +14,7 @@ const VIBES: Array<'all' | TravelVibe> = [
 ];
 
 export function PlaceExplorer() {
+  const navigate = useNavigate();
   const [origin, setOrigin] = useState('New Delhi');
   const [query, setQuery] = useState('');
   const [selectedRegionSlug, setSelectedRegionSlug] = useState<string>('hampi');
@@ -26,6 +28,18 @@ export function PlaceExplorer() {
     () => INDIA_REGIONS.find((r) => r.slug === selectedRegionSlug) ?? INDIA_REGIONS[0],
     [selectedRegionSlug],
   );
+
+  const buildDestinationHref = (placeName: string) => {
+    const cleanOrigin = origin.trim();
+    const qs = cleanOrigin ? `?from=${encodeURIComponent(cleanOrigin)}` : '';
+    return `/destination/${encodeURIComponent(placeName.trim())}${qs}`;
+  };
+
+  const handleOpenDestination = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!query.trim()) return;
+    navigate(buildDestinationHref(query));
+  };
 
   const searchResults = useMemo(() => {
     const applyCategoryAndVibe = (items: FlattenedSpot[]): FlattenedSpot[] =>
@@ -116,10 +130,11 @@ export function PlaceExplorer() {
               <span>Interactive India Explorer</span>
             </div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Enter a Place in India
+              Enter Any Place in India
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-300">
-              Search a city, state, or attraction below. Every place listed opens its dedicated Train, Bus &amp; Step-by-Step guide.
+              Type any destination (like Jaipur, Manali, Tawang, Munnar, Hampi) and press{' '}
+              <strong className="text-slate-800 dark:text-slate-100">Open Full Page</strong> for cultural hero visuals, local cuisine, photo gallery &amp; live rail/bus connectivity.
             </p>
           </div>
 
@@ -143,7 +158,7 @@ export function PlaceExplorer() {
         </div>
 
         {/* Inputs */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+        <form onSubmit={handleOpenDestination} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           <div className="md:col-span-4">
             <label htmlFor="originCity" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
               Starting From (Optional)
@@ -163,9 +178,9 @@ export function PlaceExplorer() {
 
           <div className="md:col-span-8">
             <label htmlFor="placeSearch" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
-              Enter Place Name, State, or Attraction in India
+              Enter Any Indian Place, City, Hill Town, or Attraction
             </label>
-            <div className="relative flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -176,8 +191,8 @@ export function PlaceExplorer() {
                     setQuery(e.target.value);
                     setBrowseAllMode(false);
                   }}
-                  placeholder="Try: Hampi, Meghalaya, Spiti, Varanasi, Udaipur, Kutch, Khajuraho, Puri..."
-                  className="w-full pl-10 pr-20 py-2.5 text-sm rounded-xl border border-sand-300 dark:border-slate-700 bg-sand-50 dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-terracotta-500"
+                  placeholder="Try: Jaipur, Manali, Hampi, Munnar, Varanasi, Coorg, Rishikesh..."
+                  className="w-full pl-10 pr-16 py-2.5 text-sm rounded-xl border border-sand-300 dark:border-slate-700 bg-sand-50 dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-terracotta-500"
                 />
                 {query && (
                   <button
@@ -189,9 +204,18 @@ export function PlaceExplorer() {
                   </button>
                 )}
               </div>
+
+              <button
+                type="submit"
+                disabled={!query.trim()}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer shrink-0"
+              >
+                <span>Open Full Page</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
           </div>
-        </div>
+        </form>
 
         {/* 8 Region Quick-Pick Pills */}
         <div className="space-y-2">
@@ -281,6 +305,24 @@ export function PlaceExplorer() {
         </div>
       </div>
 
+      {/* Live Search Banner when query matches OR isn't curated */}
+      {trimmedQuery.length >= 2 && searchResults.items.length > 0 && (
+        <div className="rounded-2xl border border-peacock-500/30 bg-peacock-500/5 dark:bg-teal-950/30 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs sm:text-sm text-slate-700 dark:text-slate-200">
+            Want a dedicated cultural guide, photo gallery, and live rail lookup specifically for{' '}
+            <strong className="text-slate-900 dark:text-white">&ldquo;{query.trim()}&rdquo;</strong>?
+          </div>
+          <Link
+            to={buildDestinationHref(query)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-peacock-500 hover:bg-peacock-600 text-white text-xs font-semibold transition shrink-0"
+          >
+            <Camera className="w-3.5 h-3.5" />
+            <span>Open Dynamic Page for {query.trim()}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      )}
+
       {/* Regional Tradition Banner (when viewing a region) */}
       {displayedRegion && (
         <div
@@ -301,12 +343,17 @@ export function PlaceExplorer() {
               <strong>Roots &amp; Diversity:</strong> {displayedRegion.traditionHighlight}
             </p>
           </div>
-          <div className="shrink-0 rounded-xl border border-sand-300/80 dark:border-slate-700 bg-white/80 dark:bg-slate-950/80 px-4 py-3 text-xs space-y-1">
-            <div className="font-semibold text-slate-900 dark:text-white">
-              {searchResults.items.length} {searchResults.items.length === 1 ? 'Place' : 'Places'} Listed
-            </div>
-            <div className="text-slate-600 dark:text-slate-400">
-              Click Train, Bus, or Step-by-Step on any card
+          <div className="shrink-0 flex flex-col items-stretch sm:items-end gap-2">
+            <Link
+              to={buildDestinationHref(displayedRegion.name)}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 hover:bg-terracotta-600 dark:hover:bg-amber-300 text-xs font-bold shadow-sm transition"
+            >
+              <Camera className="w-4 h-4" />
+              <span>Open Culture &amp; Photo Gallery</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <div className="text-[11px] text-slate-600 dark:text-slate-300 text-center sm:text-right">
+              {searchResults.items.length} curated {searchResults.items.length === 1 ? 'spot' : 'spots'} listed below
             </div>
           </div>
         </div>
@@ -327,26 +374,44 @@ export function PlaceExplorer() {
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-sand-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/50 p-8 text-center space-y-3">
-          <Compass className="w-8 h-8 text-terracotta-500 mx-auto" />
-          <div className="text-base font-bold text-slate-900 dark:text-white">
-            No curated place matched &ldquo;{query}&rdquo; yet
+        <div className="rounded-3xl border border-dashed border-terracotta-500/40 bg-gradient-to-br from-amber-50/60 via-white to-teal-50/40 dark:from-slate-900 dark:via-slate-950 dark:to-indigoNight-900 p-8 text-center space-y-4">
+          <Compass className="w-9 h-9 text-terracotta-500 mx-auto" />
+          <div className="space-y-1.5">
+            <h3 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+              {query.trim()
+                ? `Discover "${query.trim()}" with Live Cultural Data & Photos`
+                : 'No curated spots matched these filters'}
+            </h3>
+            <p className="text-sm text-slate-600 dark:text-slate-300 max-w-xl mx-auto">
+              {query.trim()
+                ? `Nomad can fetch cultural heritage, local cuisine, photo gallery, nearby attractions, and real Indian Railways connectivity for "${query.trim()}" in a dedicated destination page.`
+                : 'Reset the filters or search for any city, town, hill station, or monument in India above.'}
+            </p>
           </div>
-          <p className="text-sm text-slate-600 dark:text-slate-300 max-w-lg mx-auto">
-            Nomad only lists verified railheads, train numbers, and places. Try resetting filters or choosing one of our 8 verified Indian regions above.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setQuery('');
-              setCategoryFilter('all');
-              setVibeFilter('all');
-              setBrowseAllMode(false);
-            }}
-            className="px-4 py-2 rounded-xl bg-terracotta-500 text-white text-xs font-semibold hover:bg-terracotta-600 transition cursor-pointer"
-          >
-            Reset Filters
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            {query.trim() && (
+              <Link
+                to={buildDestinationHref(query)}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-sm font-semibold shadow-sm transition"
+              >
+                <Camera className="w-4 h-4" />
+                <span>Open {query.trim()} Cultural Page &amp; Gallery</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setCategoryFilter('all');
+                setVibeFilter('all');
+                setBrowseAllMode(false);
+              }}
+              className="px-4 py-2.5 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:border-terracotta-500 transition cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          </div>
         </div>
       )}
     </section>
