@@ -90,6 +90,15 @@ const NON_SIGHT_PATTERNS = [
   'hospital',
   'medical',
   'list of',
+  'history of',
+  'architecture of',
+  'culture of',
+  'tourism in',
+  'economy of',
+  'geography of',
+  'climate of',
+  'demographics of',
+  'hindu temple',
   'election',
   'division',
   'highway',
@@ -101,6 +110,10 @@ const NON_SIGHT_PATTERNS = [
   'bombings',
   'metro',
   'disambiguation',
+  'festival',
+  'cuisine',
+  'language',
+  'monorail',
 ];
 
 const HIDDEN_KEYWORDS = [
@@ -125,9 +138,11 @@ const HIDDEN_KEYWORDS = [
   'sanctuary',
   'reservoir',
   'spring',
-  'hill',
   'valley',
   'pass',
+  'top station',
+  'kundala',
+  'echo point',
 ];
 
 async function safeFetchJson(url, timeoutMs = 6500) {
@@ -155,6 +170,12 @@ function normalizeUrl(raw) {
   if (raw.startsWith('//')) return `https:${raw}`;
   if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
   return null;
+}
+
+function extractCanonicalMediaKey(url) {
+  const pathOnly = String(url || '').split('?')[0];
+  const file = decodeURIComponent(pathOnly.split('/').pop() || '');
+  return file.replace(/^\d+px-/i, '').toLowerCase();
 }
 
 function isGoodPhoto(url, title = '') {
@@ -297,7 +318,6 @@ async function resolveGeoAndWiki(query) {
 
   let bundle = await fetchWikiArticleBundle(firstTitle);
 
-  // If the top Wikipedia hit turned out to be a disambiguation page, retry with the next candidate
   if (bundle.summary?.type === 'disambiguation') {
     const fallbackTitle =
       rankedTitles.find((t) => t !== firstTitle && !t.toLowerCase().includes('disambiguation')) ||
@@ -346,12 +366,14 @@ async function resolveGeoAndWiki(query) {
 }
 
 async function buildPhotoGallery(leadPhoto, title, stateName, mediaItems, lat, lon) {
-  const seenUrls = new Set();
+  const seenFileKeys = new Set();
   const gallery = [];
 
   const pushPhoto = (url, caption) => {
-    if (!url || !isGoodPhoto(url, caption) || seenUrls.has(url)) return;
-    seenUrls.add(url);
+    if (!url || !isGoodPhoto(url, caption)) return;
+    const key = extractCanonicalMediaKey(url);
+    if (!key || seenFileKeys.has(key)) return;
+    seenFileKeys.add(key);
     gallery.push({
       url,
       caption: cleanCaption(caption, title),
@@ -359,7 +381,8 @@ async function buildPhotoGallery(leadPhoto, title, stateName, mediaItems, lat, l
   };
 
   if (leadPhoto) {
-    pushPhoto(leadPhoto, `${title}, ${stateName}`);
+    const heroCaption = title.toLowerCase().includes(stateName.toLowerCase()) ? title : `${title}, ${stateName}`;
+    pushPhoto(leadPhoto, heroCaption);
   }
 
   for (const item of mediaItems) {
@@ -392,11 +415,12 @@ async function buildPhotoGallery(leadPhoto, title, stateName, mediaItems, lat, l
     }
   }
 
-  // Fallback: Wikimedia Commons file search by title + state
+  // Fallback: Wikimedia Commons file search by title
   if (gallery.length < 6) {
+    const shortName = title.split(',')[0].trim();
     const commonsSearchUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(
-      `${title} ${stateName === 'India' ? '' : stateName}`,
-    )}&gsrlimit=12&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=960&format=json`;
+      `${shortName} ${stateName === 'India' ? '' : stateName}`,
+    )}&gsrlimit=14&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=960&format=json`;
     const commonsSearchRes = await safeFetchJson(commonsSearchUrl, 6000);
     const pages = Object.values(commonsSearchRes?.query?.pages || {});
     for (const p of pages) {
@@ -419,13 +443,13 @@ async function buildPhotoGallery(leadPhoto, title, stateName, mediaItems, lat, l
 
 async function discoverNearbyPlaces(mainTitle, stateName, lat, lon) {
   const shortMain = mainTitle.split(',')[0].trim();
+  const stateLower = stateName.toLowerCase();
 
-  // Combine Wikipedia 10 km geosearch + targeted landmark search (captures iconic forts/waterfalls even 12-40 km away)
   const requests = [
     safeFetchJson(
       `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
-        `${shortMain} ${stateName === 'India' ? '' : stateName} tourism temple fort palace lake waterfall cave garden`,
-      )}&srlimit=12&format=json`,
+        `${shortMain} fort palace temple waterfall lake viewpoint cave garden dam sanctuary`,
+      )}&srlimit=15&format=json`,
       6000,
     ),
   ];
@@ -433,14 +457,15 @@ async function discoverNearbyPlaces(mainTitle, stateName, lat, lon) {
   if (lat !== null && lon !== null) {
     requests.unshift(
       safeFetchJson(
-        `https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}|${lon}&gsradius=10000&gslimit=25&format=json`,
+        `https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}|${lon}&gsradius=10000&gslimit=30&format=json`,
         6000,
       ),
     );
   }
 
   const results = await Promise.all(requests);
-  const geoList = lat !== null && lon !== null && Array.isArray(results[0]?.query?.geosearch) ? results[0].query.geosearch : [];
+  const geoList =
+    lat !== null && lon !== null && Array.isArray(results[0]?.query?.geosearch) ? results[0].query.geosearch : [];
   const searchList = Array.isArray((lat !== null && lon !== null ? results[1] : results[0])?.query?.search)
     ? (lat !== null && lon !== null ? results[1] : results[0]).query.search
     : [];
@@ -449,18 +474,20 @@ async function discoverNearbyPlaces(mainTitle, stateName, lat, lon) {
   const seenIds = new Set();
 
   const acceptTitle = (t) => {
-    const lower = String(t || '').toLowerCase();
+    const lower = String(t || '').trim().toLowerCase();
     if (!lower) return false;
-    if (lower === mainTitle.toLowerCase() || lower === shortMain.toLowerCase()) return false;
+    if (lower === mainTitle.toLowerCase() || lower === shortMain.toLowerCase() || lower === stateLower || lower === 'india') {
+      return false;
+    }
     return !NON_SIGHT_PATTERNS.some((pat) => lower.includes(pat));
   };
 
-  for (const item of [...searchList, ...geoList]) {
+  for (const item of [...geoList, ...searchList]) {
     if (!item?.pageid || seenIds.has(item.pageid)) continue;
     if (!acceptTitle(item.title)) continue;
     seenIds.add(item.pageid);
     candidateIds.push(item.pageid);
-    if (candidateIds.length >= 16) break;
+    if (candidateIds.length >= 20) break;
   }
 
   if (candidateIds.length === 0) return [];
@@ -479,32 +506,44 @@ async function discoverNearbyPlaces(mainTitle, stateName, lat, lon) {
 
     const pLat = p.coordinates?.[0]?.lat;
     const pLon = p.coordinates?.[0]?.lon;
-    const distKm =
-      lat !== null && lon !== null && typeof pLat === 'number' && typeof pLon === 'number'
-        ? haversineKm(lat, lon, pLat, pLon)
-        : null;
+    const hasCoords = typeof pLat === 'number' && typeof pLon === 'number';
+    const distKm = lat !== null && lon !== null && hasCoords ? haversineKm(lat, lon, pLat, pLon) : null;
 
-    // Exclude far-away false search hits (> 120 km) when coordinates are known
-    if (distKm !== null && distKm > 120) continue;
+    // Require tight local radius (<= 45 km) when origin coordinates are known
+    if (lat !== null && lon !== null) {
+      const mentionsCity = name.toLowerCase().includes(shortMain.toLowerCase()) || extract.toLowerCase().includes(shortMain.toLowerCase());
+      if (distKm !== null && distKm > 45) continue;
+      if (distKm === null && !mentionsCity) continue;
+    }
 
     const lower = `${name} ${extract}`.toLowerCase();
-    const isHidden = HIDDEN_KEYWORDS.some((kw) => lower.includes(kw)) || places.length >= 4;
     const thumb = normalizeUrl(p.thumbnail?.source);
+    const hasHiddenKw = HIDDEN_KEYWORDS.some((kw) => lower.includes(kw));
 
     places.push({
       slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
       name,
-      category: isHidden ? 'hidden' : 'must',
+      category: hasHiddenKw ? 'hidden' : 'must',
       distanceLabel:
         distKm !== null ? (distKm === 0 ? 'City Center' : `${distKm} km from center`) : `Around ${shortMain}`,
       summary: extract,
       imageUrl: thumb && isGoodPhoto(thumb, name) ? thumb : null,
+      _sortDist: distKm ?? 25,
+      _hasImg: Boolean(thumb && isGoodPhoto(thumb, name)),
     });
-
-    if (places.length >= 8) break;
   }
 
-  return places;
+  // Prefer sights with images and closer proximity; guarantee balanced must vs hidden tags
+  places.sort((a, b) => Number(b._hasImg) - Number(a._hasImg) || a._sortDist - b._sortDist);
+
+  return places.slice(0, 8).map((p, idx) => ({
+    slug: p.slug,
+    name: p.name,
+    category: idx >= 4 && p.category === 'must' ? 'hidden' : p.category,
+    distanceLabel: p.distanceLabel,
+    summary: p.summary,
+    imageUrl: p.imageUrl,
+  }));
 }
 
 async function resolveNearestRailhead(rawQuery, district, stateCulture, lat, lon) {
