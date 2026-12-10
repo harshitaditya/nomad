@@ -262,7 +262,7 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
             <span>Live Trains, Fares &amp; Running Status</span>
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            Search live trains to <strong className="text-slate-800 dark:text-slate-200">{toCode}</strong> (for {spotName}), check class-wise fares &amp; live running status—cached in Supabase.
+            Search live trains to <strong className="text-slate-800 dark:text-slate-200">{toCode}</strong> (for {spotName}), check class-wise fares &amp; live running status&mdash;cached in Supabase.
           </p>
         </div>
 
@@ -283,9 +283,9 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
         )}
       </div>
 
-      {/* Controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-        <div className="sm:col-span-5">
+      {/* Multi-device Responsive Controls: 1-col phones, 2-col tablets, 12-col desktop bar */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+        <div className="sm:col-span-2 lg:col-span-5">
           <label htmlFor="liveFromInput" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
             From Station Code
           </label>
@@ -297,7 +297,7 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
               value={fromCode}
               onChange={(e) => setFromCode(e.target.value.toUpperCase())}
               placeholder="NDLS"
-              className="w-24 px-3 py-2 text-sm font-mono font-bold uppercase rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-terracotta-500"
+              className="w-24 sm:w-28 px-3 py-2 text-sm font-mono font-bold uppercase rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-terracotta-500 shrink-0"
             />
             <select
               aria-label="Choose popular starting station"
@@ -305,7 +305,7 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
               onChange={(e) => {
                 if (e.target.value) setFromCode(e.target.value);
               }}
-              className="flex-1 min-w-0 px-2.5 py-2 text-xs rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-terracotta-500"
+              className="flex-1 min-w-0 px-2.5 py-2 text-xs sm:text-sm rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-terracotta-500"
             >
               <option value="">Popular Hubs...</option>
               {POPULAR_ORIGINS.map((o) => (
@@ -317,7 +317,7 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
           </div>
         </div>
 
-        <div className="sm:col-span-2">
+        <div className="sm:col-span-1 lg:col-span-2">
           <label htmlFor="liveToSelect" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
             To Railhead
           </label>
@@ -346,7 +346,7 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
           )}
         </div>
 
-        <div className="sm:col-span-3">
+        <div className="sm:col-span-1 lg:col-span-3">
           <label htmlFor="liveDateInput" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
             Journey Date
           </label>
@@ -360,12 +360,12 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
           />
         </div>
 
-        <div className="sm:col-span-2">
+        <div className="sm:col-span-2 lg:col-span-2">
           <button
             type="button"
             onClick={() => searchLiveTrains(false)}
             disabled={loadingTrains}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer whitespace-nowrap"
           >
             <Search className="w-3.5 h-3.5" />
             <span>{loadingTrains ? 'Checking...' : 'Check Live'}</span>
@@ -399,11 +399,11 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
                     key={`${t.trainNumber}-${t.fromStation}-${t.toStation}`}
                     className="rounded-xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3.5 space-y-2.5"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="space-y-0.5">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                      <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-900 dark:text-white">
-                            <TrainFront className="w-4 h-4 text-terracotta-500" />
+                            <TrainFront className="w-4 h-4 text-terracotta-500 shrink-0" />
                             <span>
                               {t.trainNumber} &bull; {t.trainName}
                             </span>
@@ -414,11 +414,11 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
                             </span>
                           )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-slate-600 dark:text-slate-300">
                           <span className="font-semibold">
                             {t.fromStation} ({t.departureTime})
                           </span>
-                          <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="font-semibold">
                             {t.toStation} ({t.arrivalTime})
                           </span>
@@ -436,7 +436,7 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
                           type="button"
                           onClick={() => checkTrainFare(t.trainNumber, t.fromStation, t.toStation, false)}
                           disabled={fareState?.loading}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-peacock-500 text-peacock-600 dark:text-teal-300 hover:bg-peacock-500 hover:text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+                          className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-peacock-500 text-peacock-600 dark:text-teal-300 hover:bg-peacock-500 hover:text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50"
                         >
                           <IndianRupee className="w-3 h-3" />
                           <span>{fareState?.loading ? 'Loading...' : 'Live Fare'}</span>
@@ -446,7 +446,7 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
                           type="button"
                           onClick={() => checkLiveRunningStatus(t.trainNumber, false)}
                           disabled={liveState?.loading}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-terracotta-500 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+                          className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-terracotta-500 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
                         >
                           <Navigation className="w-3 h-3 text-terracotta-500" />
                           <span>{liveState?.loading ? 'Tracking...' : 'Live Status'}</span>
@@ -456,7 +456,7 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
                           href={OFFICIAL_RAIL_PORTALS.irctc.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sand-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:text-terracotta-600 text-xs font-semibold transition"
+                          className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-sand-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:text-terracotta-600 text-xs font-semibold transition"
                         >
                           <span>IRCTC Seats</span>
                           <ExternalLink className="w-3 h-3" />

@@ -63,8 +63,8 @@ export function SuggestUpdateModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-lg rounded-3xl border border-sand-200 dark:border-slate-700 bg-white dark:bg-indigoNight-900 p-5 sm:p-6 space-y-4 shadow-xl anim-fade-up">
+    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-700 bg-white dark:bg-indigoNight-900 p-4 sm:p-6 space-y-4 shadow-xl anim-fade-up">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
@@ -78,21 +78,21 @@ export function SuggestUpdateModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-1.5 rounded-lg border border-sand-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+            className="p-2 rounded-lg border border-sand-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5 text-xs sm:text-sm">
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => {
                 setSubmissionType('bus_update');
                 setPlaceName(spotName);
               }}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border font-semibold cursor-pointer transition ${
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border font-semibold cursor-pointer transition ${
                 submissionType === 'bus_update'
                   ? 'border-peacock-500 bg-peacock-500 text-white'
                   : 'border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
@@ -107,7 +107,7 @@ export function SuggestUpdateModal({
                 setSubmissionType('hidden_place');
                 setPlaceName('');
               }}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border font-semibold cursor-pointer transition ${
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border font-semibold cursor-pointer transition ${
                 submissionType === 'hidden_place'
                   ? 'border-terracotta-500 bg-terracotta-500 text-white'
                   : 'border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
@@ -129,7 +129,7 @@ export function SuggestUpdateModal({
               value={placeName}
               onChange={(e) => setPlaceName(e.target.value)}
               placeholder={submissionType === 'bus_update' ? 'e.g. Hosapete → Hampi Shuttle' : 'e.g. Nako Lake'}
-              className="w-full px-3 py-2 rounded-xl border border-sand-300 dark:border-slate-700 bg-sand-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-terracotta-500"
+              className="w-full px-3 py-2.5 rounded-xl border border-sand-300 dark:border-slate-700 bg-sand-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-terracotta-500"
             />
           </div>
 

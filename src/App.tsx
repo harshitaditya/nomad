@@ -27,9 +27,9 @@ export function App() {
 
   return (
     <HashRouter>
-      <div className="min-h-screen flex flex-col bg-sand-50 dark:bg-indigoNight-950 transition-colors duration-300">
+      <div className="min-h-screen flex flex-col overflow-x-clip bg-sand-50 dark:bg-indigoNight-950 transition-colors duration-300">
         <Navbar darkMode={darkMode} onToggleTheme={() => setDarkMode((prev) => !prev)} />
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-8">
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/destination/:placeQuery" element={<DestinationPage />} />

@@ -111,6 +111,7 @@ export function DestinationPage() {
 
   const decodedQuery = useMemo(() => decodeURIComponent(placeQuery || '').trim(), [placeQuery]);
   const fromOrigin = searchParams.get('from')?.trim() || '';
+  const rawTab = searchParams.get('tab');
 
   const [topSearch, setTopSearch] = useState(decodedQuery);
   const [destination, setDestination] = useState<DestinationPayload | null>(null);
@@ -122,9 +123,12 @@ export function DestinationPage() {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
 
   const [placeFilter, setPlaceFilter] = useState<PlaceFilter>('all');
-  const [activeTab, setActiveTab] = useState<ConnectivityTab>('train');
+  const [activeTab, setActiveTab] = useState<ConnectivityTab>(
+    rawTab === 'bus' || rawTab === 'steps' ? rawTab : 'train',
+  );
   const [selectedStationCode, setSelectedStationCode] = useState<string>('');
   const [dynamicBuses, setDynamicBuses] = useState<DynamicBusSchedule[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
@@ -188,7 +192,6 @@ export function DestinationPage() {
     loadDestination(decodedQuery, false);
   }, [decodedQuery]);
 
-  // Fetch community/Supabase bus schedules when destination resolves
   useEffect(() => {
     if (!destination?.slug) {
       setDynamicBuses([]);
@@ -214,13 +217,11 @@ export function DestinationPage() {
     };
   }, [destination?.slug, destination?.curatedRegionSlug]);
 
-  // Filter working gallery images cleanly
   const validGallery = useMemo(() => {
     if (!destination?.gallery) return [];
     return destination.gallery.filter((item) => item.url && !failedImages[item.url]);
   }, [destination, failedImages]);
 
-  // Keyboard navigation for photo gallery lightbox
   useEffect(() => {
     if (lightboxIndex === null || validGallery.length === 0) return;
 
@@ -238,7 +239,6 @@ export function DestinationPage() {
     return () => window.removeEventListener('keydown', handleKey);
   }, [lightboxIndex, validGallery.length]);
 
-  // Merge curated Nomad must/hidden spots if destination matches a curated region
   const curatedRegion = useMemo(() => {
     if (!destination?.curatedRegionSlug) return null;
     return INDIA_REGIONS.find((r) => r.slug === destination.curatedRegionSlug) ?? null;
@@ -307,7 +307,19 @@ export function DestinationPage() {
     setFailedImages((prev) => ({ ...prev, [url]: true }));
   };
 
-  // Loading Skeleton
+  const handleLightboxTouchEnd = (endX: number) => {
+    if (touchStartX === null || validGallery.length <= 1) return;
+    const diff = touchStartX - endX;
+    if (Math.abs(diff) > 45 && lightboxIndex !== null) {
+      if (diff > 0) {
+        setLightboxIndex((lightboxIndex + 1) % validGallery.length);
+      } else {
+        setLightboxIndex((lightboxIndex - 1 + validGallery.length) % validGallery.length);
+      }
+    }
+    setTouchStartX(null);
+  };
+
   if (loading) {
     return (
       <div className="space-y-6 anim-fade-up">
@@ -325,21 +337,20 @@ export function DestinationPage() {
           </div>
         </div>
 
-        <div className="h-[360px] rounded-3xl bg-sand-200/80 dark:bg-slate-800/70 animate-pulse" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="h-[280px] sm:h-[360px] rounded-2xl sm:rounded-3xl bg-sand-200/80 dark:bg-slate-800/70 animate-pulse" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {[1, 2, 3, 4].map((idx) => (
             <div key={idx} className="h-28 rounded-2xl bg-sand-200/70 dark:bg-slate-800/60 animate-pulse" />
           ))}
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7 h-56 rounded-3xl bg-sand-200/70 dark:bg-slate-800/60 animate-pulse" />
-          <div className="lg:col-span-5 h-56 rounded-3xl bg-sand-200/70 dark:bg-slate-800/60 animate-pulse" />
+          <div className="lg:col-span-7 h-56 rounded-2xl sm:rounded-3xl bg-sand-200/70 dark:bg-slate-800/60 animate-pulse" />
+          <div className="lg:col-span-5 h-56 rounded-2xl sm:rounded-3xl bg-sand-200/70 dark:bg-slate-800/60 animate-pulse" />
         </div>
       </div>
     );
   }
 
-  // Not found / Error state
   if (error || !destination) {
     return (
       <div className="space-y-6 anim-fade-up">
@@ -351,18 +362,18 @@ export function DestinationPage() {
           <span>Back to Home</span>
         </Link>
 
-        <div className="rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-8 sm:p-10 text-center space-y-5 shadow-sm">
+        <div className="rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-6 sm:p-10 text-center space-y-5 shadow-sm">
           <Compass className="w-10 h-10 text-terracotta-500 mx-auto" />
           <div className="space-y-2">
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
               Couldn&rsquo;t open &ldquo;{decodedQuery}&rdquo;
             </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-300 max-w-lg mx-auto">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-lg mx-auto">
               {error || 'Please try entering an Indian city, hill station, heritage town, or district name.'}
             </p>
           </div>
 
-          <form onSubmit={handleTopSearchSubmit} className="max-w-md mx-auto flex gap-2">
+          <form onSubmit={handleTopSearchSubmit} className="max-w-md mx-auto flex flex-col sm:flex-row gap-2">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
@@ -401,18 +412,18 @@ export function DestinationPage() {
   const regionForModal = destination.curatedRegionSlug || destination.slug;
 
   return (
-    <div className="space-y-8 anim-fade-up">
+    <div className="space-y-6 sm:space-y-8 anim-fade-up">
       {/* Top Action & Search Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-indigoNight-900 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 hover:border-terracotta-500 transition self-start"
+          className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-indigoNight-900 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 hover:border-terracotta-500 transition self-start"
         >
           <ArrowLeft className="w-4 h-4 text-terracotta-500" />
           <span>Back to Nomad Explorer</span>
         </Link>
 
-        <form onSubmit={handleTopSearchSubmit} className="flex items-center gap-2 w-full sm:w-auto sm:min-w-[320px]">
+        <form onSubmit={handleTopSearchSubmit} className="flex items-center gap-2 w-full sm:w-auto sm:min-w-[300px]">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -433,7 +444,7 @@ export function DestinationPage() {
       </div>
 
       {/* SECTION 1: FULL-BLEED CULTURAL HERO BANNER */}
-      <section className="relative overflow-hidden rounded-3xl border border-sand-200 dark:border-slate-800 min-h-[360px] sm:min-h-[430px] flex flex-col justify-between shadow-md bg-gradient-to-br from-slate-900 via-terracotta-700 to-indigoNight-950">
+      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 min-h-[300px] sm:min-h-[380px] lg:min-h-[430px] flex flex-col justify-between shadow-md bg-gradient-to-br from-slate-900 via-terracotta-700 to-indigoNight-950">
         {destination.heroImage && !heroImgFailed && (
           <img
             src={destination.heroImage}
@@ -444,13 +455,12 @@ export function DestinationPage() {
           />
         )}
 
-        {/* Warm Heritage Readability Gradient Overlay */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/50 to-slate-950/30" />
 
         {/* Hero Top Bar */}
-        <div className="relative z-10 p-5 sm:p-7 flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-950/65 backdrop-blur-md border border-white/20 text-xs font-semibold text-amber-200">
-            <MapPin className="w-3.5 h-3.5 text-terracotta-400" />
+        <div className="relative z-10 p-4 sm:p-7 flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1 rounded-full bg-slate-950/65 backdrop-blur-md border border-white/20 text-[11px] sm:text-xs font-semibold text-amber-200">
+            <MapPin className="w-3.5 h-3.5 text-terracotta-400 shrink-0" />
             <span>
               {destination.state} &bull; {destination.zone} India
             </span>
@@ -458,7 +468,7 @@ export function DestinationPage() {
 
           <div className="flex items-center gap-2">
             {meta && (
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-950/65 backdrop-blur-md border border-white/15 text-[11px] font-medium text-slate-200">
+              <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-950/65 backdrop-blur-md border border-white/15 text-[11px] font-medium text-slate-200">
                 <Sparkles className="w-3 h-3 text-teal-300" />
                 <span>{formatFreshness(meta.cachedAt, meta.source)}</span>
               </span>
@@ -477,21 +487,21 @@ export function DestinationPage() {
         </div>
 
         {/* Hero Bottom Identity & Quick Anchor Buttons */}
-        <div className="relative z-10 p-5 sm:p-8 space-y-4">
-          <div className="max-w-3xl space-y-2.5">
-            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-white drop-shadow-sm">
+        <div className="relative z-10 p-4 sm:p-8 space-y-3.5 sm:space-y-4">
+          <div className="max-w-3xl space-y-2">
+            <h1 className="font-display text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white drop-shadow-sm">
               {destination.title}
             </h1>
-            <p className="text-sm sm:text-base text-slate-100/95 leading-relaxed max-w-2xl">
+            <p className="text-xs sm:text-base text-slate-100/95 leading-relaxed max-w-2xl">
               {destination.subtitle}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="button"
               onClick={() => jumpToConnectivity('train')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
             >
               <TrainFront className="w-4 h-4" />
               <span>Live Trains ({destination.quickFacts.nearestStationCode})</span>
@@ -499,7 +509,7 @@ export function DestinationPage() {
             <button
               type="button"
               onClick={() => jumpToConnectivity('bus')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-peacock-500 hover:bg-peacock-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-peacock-500 hover:bg-peacock-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
             >
               <Bus className="w-4 h-4" />
               <span>State Buses</span>
@@ -507,7 +517,7 @@ export function DestinationPage() {
             {validGallery.length > 0 && (
               <a
                 href="#photo-gallery"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white text-xs sm:text-sm font-semibold transition"
+                className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white text-xs sm:text-sm font-semibold transition"
               >
                 <Camera className="w-4 h-4" />
                 <span>View {validGallery.length} Photos</span>
@@ -518,7 +528,7 @@ export function DestinationPage() {
       </section>
 
       {/* SECTION 2: STRUCTURED 4-COLUMN QUICK FACTS STRIP */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 space-y-1.5 shadow-sm">
           <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
             <Sparkles className="w-3.5 h-3.5" />
@@ -587,15 +597,14 @@ export function DestinationPage() {
       </section>
 
       {/* SECTION 3: ABOUT & CULTURAL IDENTITY (2 COLUMNS) */}
-      <section className="rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-6 sm:p-8 shadow-sm">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
-          {/* Left: Heritage & Overview */}
+      <section className="rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 sm:p-8 shadow-sm">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-7">
           <div className="lg:col-span-7 space-y-4">
             <div className="space-y-1">
               <div className="text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
                 History, Identity &amp; Living Heritage
               </div>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+              <h2 className="font-display text-xl sm:text-3xl font-bold text-slate-900 dark:text-white">
                 About &amp; Culture of {destination.title}
               </h2>
             </div>
@@ -617,9 +626,8 @@ export function DestinationPage() {
             </div>
           </div>
 
-          {/* Right: Cuisine & Cultural Etiquette */}
           <div className="lg:col-span-5 space-y-4">
-            <div className="rounded-2xl border border-terracotta-500/25 bg-gradient-to-br from-amber-50/80 to-sand-50 dark:from-slate-950 dark:to-slate-900 p-5 space-y-2.5">
+            <div className="rounded-2xl border border-terracotta-500/25 bg-gradient-to-br from-amber-50/80 to-sand-50 dark:from-slate-950 dark:to-slate-900 p-4 sm:p-5 space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
                 <Utensils className="w-4 h-4" />
                 <span>Local Cuisine &amp; Specialties</span>
@@ -629,7 +637,7 @@ export function DestinationPage() {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-5 space-y-3">
+            <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 sm:p-5 space-y-3">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400">
                 <Info className="w-4 h-4" />
                 <span>Cultural Etiquette &amp; Travel Customs</span>
@@ -648,30 +656,28 @@ export function DestinationPage() {
       </section>
 
       {/* SECTION 4: DEDICATED PHOTO GALLERY */}
-      <section id="photo-gallery" className="scroll-mt-20 rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-6 sm:p-8 space-y-5 shadow-sm">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400">
-              <Camera className="w-3.5 h-3.5" />
-              <span>Visual Showcase</span>
-            </div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
-              Photo Gallery of {destination.title}
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-              Real photographs sourced from Wikimedia Commons &amp; Wikipedia articles around {destination.title}. Click any photo to enlarge.
-            </p>
+      <section id="photo-gallery" className="scroll-mt-20 rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 sm:p-8 space-y-4 sm:space-y-5 shadow-sm">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400">
+            <Camera className="w-3.5 h-3.5" />
+            <span>Visual Showcase</span>
           </div>
+          <h2 className="font-display text-xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+            Photo Gallery of {destination.title}
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+            Real photographs sourced from Wikimedia Commons &amp; Wikipedia articles around {destination.title}. Tap any photo to enlarge.
+          </p>
         </div>
 
         {validGallery.length > 0 ? (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
             {validGallery.map((photo, idx) => (
               <button
                 key={photo.url}
                 type="button"
                 onClick={() => setLightboxIndex(idx)}
-                className="group relative aspect-[4/3] overflow-hidden rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-100 dark:bg-slate-950 text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-terracotta-500"
+                className="group relative aspect-[4/3] overflow-hidden rounded-xl sm:rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-100 dark:bg-slate-950 text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-terracotta-500"
               >
                 <img
                   src={photo.url}
@@ -682,8 +688,8 @@ export function DestinationPage() {
                   className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-transparent opacity-80 group-hover:opacity-95 transition" />
-                <div className="absolute bottom-0 left-0 right-0 p-2.5 sm:p-3">
-                  <p className="text-[11px] sm:text-xs font-medium text-white line-clamp-2 leading-snug">
+                <div className="absolute bottom-0 left-0 right-0 p-2 sm:p-3">
+                  <p className="text-[11px] sm:text-xs font-medium text-white line-clamp-1 sm:line-clamp-2 leading-snug">
                     {photo.caption}
                   </p>
                 </div>
@@ -691,7 +697,7 @@ export function DestinationPage() {
             ))}
           </div>
         ) : (
-          <div className="rounded-2xl border border-dashed border-sand-300 dark:border-slate-700 bg-sand-50 dark:bg-slate-950 p-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="rounded-2xl border border-dashed border-sand-300 dark:border-slate-700 bg-sand-50 dark:bg-slate-950 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
             <div className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
               No public-domain geotagged photos loaded directly for {destination.title} yet. You can browse verified community photos on Wikimedia Commons:
             </div>
@@ -709,14 +715,14 @@ export function DestinationPage() {
       </section>
 
       {/* SECTION 5: MUST VISIT & HIDDEN GEMS NEARBY */}
-      <section className="rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-6 sm:p-8 space-y-5 shadow-sm">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+      <section className="rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 sm:p-8 space-y-5 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3.5">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
               <Compass className="w-3.5 h-3.5" />
               <span>Must Visit &amp; Hidden Attractions</span>
             </div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+            <h2 className="font-display text-xl sm:text-3xl font-bold text-slate-900 dark:text-white">
               Places to Visit in &amp; around {destination.title}
             </h2>
           </div>
@@ -774,7 +780,7 @@ export function DestinationPage() {
                 >
                   <div>
                     {showImage && (
-                      <div className="relative h-44 w-full overflow-hidden bg-sand-200 dark:bg-slate-900">
+                      <div className="relative h-40 sm:h-44 w-full overflow-hidden bg-sand-200 dark:bg-slate-900">
                         <img
                           src={spot.imageUrl as string}
                           alt={spot.name}
@@ -796,7 +802,7 @@ export function DestinationPage() {
                       </div>
                     )}
 
-                    <div className="p-4 sm:p-5 space-y-2.5">
+                    <div className="p-4 sm:p-5 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         {!showImage && (
                           <span
@@ -826,7 +832,7 @@ export function DestinationPage() {
                   </div>
 
                   {/* Direct Train / Bus / Step-by-Step Redirect Links */}
-                  <div className="px-4 sm:px-5 pb-4 sm:pb-5 pt-2 flex flex-wrap items-center gap-2 border-t border-sand-200/70 dark:border-slate-800/80">
+                  <div className="px-4 sm:px-5 pb-4 pt-2 flex flex-wrap items-center gap-2 border-t border-sand-200/70 dark:border-slate-800/80">
                     {spot.curatedRegionSlug && spot.curatedSpotSlug ? (
                       <>
                         <Link
@@ -868,7 +874,7 @@ export function DestinationPage() {
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-peacock-500/10 text-peacock-600 dark:text-teal-300 hover:bg-peacock-500 hover:text-white text-xs font-semibold transition cursor-pointer"
                         >
                           <Bus className="w-3.5 h-3.5" />
-                          <span>Bus Connectivity</span>
+                          <span>Bus</span>
                         </button>
                         <button
                           type="button"
@@ -903,54 +909,57 @@ export function DestinationPage() {
       {/* SECTION 6: STRUCTURED CONNECTIVITY & LIVE TRANSPORT HUB */}
       <section
         id="connectivity-hub"
-        className="scroll-mt-20 rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-5 sm:p-8 space-y-6 shadow-sm"
+        className="scroll-mt-20 rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 sm:p-8 space-y-5 sm:space-y-6 shadow-sm"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sand-200 dark:border-slate-800 pb-4">
-          <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap text-xs sm:text-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-sand-200 dark:border-slate-800 pb-4">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 whitespace-nowrap text-xs sm:text-sm no-scrollbar">
             <button
               type="button"
               onClick={() => setActiveTab('train')}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold transition cursor-pointer shrink-0 ${
                 activeTab === 'train'
                   ? 'bg-terracotta-500 text-white shadow-sm'
                   : 'border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-terracotta-500'
               }`}
             >
               <TrainFront className="w-4 h-4" />
-              <span>Trains, Fares &amp; Live Status</span>
+              <span className="sm:hidden">Trains</span>
+              <span className="hidden sm:inline">Trains, Fares &amp; Live Status</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('bus')}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold transition cursor-pointer shrink-0 ${
                 activeTab === 'bus'
                   ? 'bg-peacock-500 text-white shadow-sm'
                   : 'border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-peacock-500'
               }`}
             >
               <Bus className="w-4 h-4" />
-              <span>Bus Connectivity</span>
+              <span className="sm:hidden">Buses</span>
+              <span className="hidden sm:inline">Bus Connectivity</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('steps')}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold transition cursor-pointer shrink-0 ${
                 activeTab === 'steps'
                   ? 'bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950 shadow-sm'
                   : 'border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
               }`}
             >
               <Route className="w-4 h-4" />
-              <span>Step-by-Step Route</span>
+              <span className="sm:hidden">Steps</span>
+              <span className="hidden sm:inline">Step-by-Step Route</span>
             </button>
           </div>
 
           <button
             type="button"
             onClick={() => setSuggestOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-terracotta-500 transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-terracotta-500 transition cursor-pointer self-start sm:self-auto"
           >
             <PlusCircle className="w-3.5 h-3.5 text-terracotta-500" />
             <span>Suggest Bus Timing / Hidden Place</span>
@@ -959,8 +968,7 @@ export function DestinationPage() {
 
         {/* TAB 1: LIVE TRAINS */}
         {activeTab === 'train' && (
-          <div className="space-y-6 anim-fade-up">
-            {/* Primary + Alternate Station Selector Chips */}
+          <div className="space-y-5 sm:space-y-6 anim-fade-up">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 space-y-1.5">
                 <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -1018,12 +1026,12 @@ export function DestinationPage() {
               <span className="text-xs text-slate-500 dark:text-slate-400">
                 Always verify final seat availability and platform charts on official Indian Railways portals:
               </span>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 w-full sm:w-auto">
                 <a
                   href={OFFICIAL_RAIL_PORTALS.ntes.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-terracotta-500 text-xs font-semibold text-terracotta-600 dark:text-amber-300 hover:bg-terracotta-500 hover:text-white transition"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-terracotta-500 text-xs font-semibold text-terracotta-600 dark:text-amber-300 hover:bg-terracotta-500 hover:text-white transition"
                 >
                   <span>Check NTES Live ({activeStation})</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -1032,7 +1040,7 @@ export function DestinationPage() {
                   href={OFFICIAL_RAIL_PORTALS.irctc.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-terracotta-500 text-white text-xs font-semibold hover:bg-terracotta-600 transition"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-terracotta-500 text-white text-xs font-semibold hover:bg-terracotta-600 transition"
                 >
                   <span>Book on IRCTC</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -1096,12 +1104,12 @@ export function DestinationPage() {
               <span className="text-xs text-slate-500 dark:text-slate-400">
                 Book official state transport Volvo / Deluxe / Ordinary buses directly:
               </span>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 w-full sm:w-auto">
                 <a
                   href={destination.connectivity.busPortalUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-peacock-500 text-white text-xs font-semibold hover:bg-peacock-600 transition"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-peacock-500 text-white text-xs font-semibold hover:bg-peacock-600 transition"
                 >
                   <span>Open Official State RTC Portal</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -1110,7 +1118,7 @@ export function DestinationPage() {
                   href={OFFICIAL_RAIL_PORTALS.irctcBus.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-peacock-500 transition"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-peacock-500 transition"
                 >
                   <span>IRCTC Bus Portal</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -1133,7 +1141,7 @@ export function DestinationPage() {
               {destination.connectivity.stepByStep.map((st, idx) => (
                 <div
                   key={`${idx}-${st.title}`}
-                  className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 sm:p-5 flex gap-4 items-start"
+                  className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 sm:p-5 flex gap-3 sm:gap-4 items-start"
                 >
                   <div className="w-8 h-8 rounded-full bg-terracotta-500 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
                     {idx + 1}
@@ -1149,15 +1157,17 @@ export function DestinationPage() {
         )}
       </section>
 
-      {/* PHOTO GALLERY LIGHTBOX MODAL */}
+      {/* PHOTO GALLERY LIGHTBOX MODAL (Touch Swipe + Keyboard) */}
       {lightboxIndex !== null && validGallery[lightboxIndex] && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
           onClick={() => setLightboxIndex(null)}
         >
           <div
-            className="relative max-w-4xl w-full rounded-3xl overflow-hidden bg-slate-900 border border-slate-700 shadow-2xl"
+            className="relative max-w-4xl w-full rounded-2xl sm:rounded-3xl overflow-hidden bg-slate-900 border border-slate-700 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
+            onTouchStart={(e) => setTouchStartX(e.touches[0]?.clientX ?? null)}
+            onTouchEnd={(e) => handleLightboxTouchEnd(e.changedTouches[0]?.clientX ?? 0)}
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 text-xs text-slate-300">
               <span className="font-semibold">
@@ -1167,18 +1177,18 @@ export function DestinationPage() {
                 type="button"
                 onClick={() => setLightboxIndex(null)}
                 aria-label="Close photo lightbox"
-                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+                className="p-2 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="relative bg-black flex items-center justify-center max-h-[72vh]">
+            <div className="relative bg-black flex items-center justify-center max-h-[65vh] sm:max-h-[75vh]">
               <img
                 src={validGallery[lightboxIndex].url}
                 alt={validGallery[lightboxIndex].caption}
                 referrerPolicy="no-referrer"
-                className="max-h-[72vh] w-auto max-w-full object-contain"
+                className="max-h-[65vh] sm:max-h-[75vh] w-auto max-w-full object-contain select-none"
               />
 
               {validGallery.length > 1 && (
@@ -1189,7 +1199,7 @@ export function DestinationPage() {
                       setLightboxIndex((lightboxIndex - 1 + validGallery.length) % validGallery.length)
                     }
                     aria-label="Previous photo"
-                    className="absolute left-3 p-2.5 rounded-full bg-slate-950/70 hover:bg-terracotta-500 text-white transition cursor-pointer"
+                    className="absolute left-2 sm:left-3 p-2 sm:p-2.5 rounded-full bg-slate-950/70 hover:bg-terracotta-500 text-white transition cursor-pointer"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -1197,7 +1207,7 @@ export function DestinationPage() {
                     type="button"
                     onClick={() => setLightboxIndex((lightboxIndex + 1) % validGallery.length)}
                     aria-label="Next photo"
-                    className="absolute right-3 p-2.5 rounded-full bg-slate-950/70 hover:bg-terracotta-500 text-white transition cursor-pointer"
+                    className="absolute right-2 sm:right-3 p-2 sm:p-2.5 rounded-full bg-slate-950/70 hover:bg-terracotta-500 text-white transition cursor-pointer"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>
@@ -1205,7 +1215,7 @@ export function DestinationPage() {
               )}
             </div>
 
-            <div className="px-5 py-3.5 text-xs sm:text-sm text-slate-200 bg-slate-900">
+            <div className="px-4 sm:px-5 py-3 text-xs sm:text-sm text-slate-200 bg-slate-900">
               {validGallery[lightboxIndex].caption}
             </div>
           </div>

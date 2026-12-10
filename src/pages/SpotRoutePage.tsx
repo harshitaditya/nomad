@@ -63,6 +63,7 @@ export function SpotRoutePage() {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [suggestOpen, setSuggestOpen] = useState(false);
 
   const rawTab = searchParams.get('tab');
@@ -96,7 +97,6 @@ export function SpotRoutePage() {
     };
   }, [regionSlug, spotSlug]);
 
-  // Enrich curated spot with real Hero Photo, Gallery, Local Cuisine & Cultural Etiquette (Jaipur structure)
   useEffect(() => {
     if (!result) return;
     let active = true;
@@ -119,7 +119,6 @@ export function SpotRoutePage() {
           });
           return;
         }
-        // Fallback to parent region query if spot name alone had no Wikimedia images
         const regRes = await fetch(`/api/destination?q=${encodeURIComponent(regionQuery)}`);
         const regJson = regRes.ok ? await regRes.json() : null;
         if (active && regJson?.destination) {
@@ -156,7 +155,7 @@ export function SpotRoutePage() {
 
   if (!result) {
     return (
-      <div className="rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-8 text-center space-y-4">
+      <div className="rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-6 sm:p-8 text-center space-y-4">
         <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">Place not found</h1>
         <p className="text-sm text-slate-600 dark:text-slate-300">
           We couldn&rsquo;t find that destination route. Head back to explore places across India.
@@ -199,21 +198,34 @@ export function SpotRoutePage() {
     setFailedImages((prev) => ({ ...prev, [url]: true }));
   };
 
+  const handleLightboxTouchEnd = (endX: number) => {
+    if (touchStartX === null || validGallery.length <= 1) return;
+    const diff = touchStartX - endX;
+    if (Math.abs(diff) > 45 && lightboxIndex !== null) {
+      if (diff > 0) {
+        setLightboxIndex((lightboxIndex + 1) % validGallery.length);
+      } else {
+        setLightboxIndex((lightboxIndex - 1 + validGallery.length) % validGallery.length);
+      }
+    }
+    setTouchStartX(null);
+  };
+
   return (
-    <div className="space-y-8 anim-fade-up">
+    <div className="space-y-6 sm:space-y-8 anim-fade-up">
       {/* Top Action & Search Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-indigoNight-900 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 hover:border-terracotta-500 transition"
+            className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-indigoNight-900 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 hover:border-terracotta-500 transition"
           >
             <ArrowLeft className="w-4 h-4 text-terracotta-500" />
             <span>Back to Nomad</span>
           </Link>
           <Link
             to={`/destination/${encodeURIComponent(region.name)}`}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-indigoNight-900 text-xs font-semibold text-peacock-600 dark:text-teal-300 hover:border-peacock-500 transition"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-indigoNight-900 text-xs font-semibold text-peacock-600 dark:text-teal-300 hover:border-peacock-500 transition"
           >
             <span>Explore Full {region.name} Guide</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -241,7 +253,7 @@ export function SpotRoutePage() {
       </div>
 
       {/* SECTION 1: FULL-BLEED CULTURAL HERO BANNER (Jaipur Structure) */}
-      <section className="relative overflow-hidden rounded-3xl border border-sand-200 dark:border-slate-800 min-h-[340px] sm:min-h-[410px] flex flex-col justify-between shadow-md bg-gradient-to-br from-slate-900 via-terracotta-700 to-indigoNight-950">
+      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 min-h-[300px] sm:min-h-[380px] lg:min-h-[420px] flex flex-col justify-between shadow-md bg-gradient-to-br from-slate-900 via-terracotta-700 to-indigoNight-950">
         {visualData?.heroImage && !heroImgFailed && (
           <img
             src={visualData.heroImage}
@@ -254,10 +266,10 @@ export function SpotRoutePage() {
 
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/50 to-slate-950/30" />
 
-        <div className="relative z-10 p-5 sm:p-7 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="relative z-10 p-4 sm:p-7 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-950/65 backdrop-blur-md border border-white/20 font-semibold text-amber-200">
-              <MapPin className="w-3.5 h-3.5 text-terracotta-400" />
+              <MapPin className="w-3.5 h-3.5 text-terracotta-400 shrink-0" />
               <span>
                 {region.name}, {region.state} &bull; {region.zone} India
               </span>
@@ -276,19 +288,19 @@ export function SpotRoutePage() {
           </div>
         </div>
 
-        <div className="relative z-10 p-5 sm:p-8 space-y-4">
-          <div className="max-w-3xl space-y-2.5">
-            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-white drop-shadow-sm">
+        <div className="relative z-10 p-4 sm:p-8 space-y-3.5 sm:space-y-4">
+          <div className="max-w-3xl space-y-2">
+            <h1 className="font-display text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white drop-shadow-sm">
               {spot.name}
             </h1>
-            <p className="text-sm sm:text-base text-slate-100/95 leading-relaxed max-w-2xl">{spot.summary}</p>
+            <p className="text-xs sm:text-base text-slate-100/95 leading-relaxed max-w-2xl">{spot.summary}</p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="button"
               onClick={() => jumpToConnectivity('train')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
             >
               <TrainFront className="w-4 h-4" />
               <span>Trains ({spot.train.stationCode})</span>
@@ -296,7 +308,7 @@ export function SpotRoutePage() {
             <button
               type="button"
               onClick={() => jumpToConnectivity('bus')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-peacock-500 hover:bg-peacock-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-peacock-500 hover:bg-peacock-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
             >
               <Bus className="w-4 h-4" />
               <span>State Buses</span>
@@ -304,7 +316,7 @@ export function SpotRoutePage() {
             {validGallery.length > 0 && (
               <a
                 href="#photo-gallery"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white text-xs sm:text-sm font-semibold transition"
+                className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white text-xs sm:text-sm font-semibold transition"
               >
                 <Camera className="w-4 h-4" />
                 <span>View {validGallery.length} Photos</span>
@@ -315,7 +327,7 @@ export function SpotRoutePage() {
       </section>
 
       {/* SECTION 2: STRUCTURED 4-COLUMN QUICK FACTS STRIP */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 space-y-1.5 shadow-sm">
           <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
             <Sparkles className="w-3.5 h-3.5" />
@@ -374,14 +386,14 @@ export function SpotRoutePage() {
       </section>
 
       {/* SECTION 3: 2-COLUMN ABOUT, CULTURAL IDENTITY, CUISINE & ETIQUETTE */}
-      <section className="rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-6 sm:p-8 shadow-sm">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
+      <section className="rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 sm:p-8 shadow-sm">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-7">
           <div className="lg:col-span-7 space-y-4">
             <div className="space-y-1">
               <div className="text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
                 History, Diversity &amp; Local Story
               </div>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+              <h2 className="font-display text-xl sm:text-3xl font-bold text-slate-900 dark:text-white">
                 About &amp; Culture of {spot.name}
               </h2>
             </div>
@@ -401,7 +413,7 @@ export function SpotRoutePage() {
           </div>
 
           <div className="lg:col-span-5 space-y-4">
-            <div className="rounded-2xl border border-terracotta-500/25 bg-gradient-to-br from-amber-50/80 to-sand-50 dark:from-slate-950 dark:to-slate-900 p-5 space-y-2.5">
+            <div className="rounded-2xl border border-terracotta-500/25 bg-gradient-to-br from-amber-50/80 to-sand-50 dark:from-slate-950 dark:to-slate-900 p-4 sm:p-5 space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
                 <Utensils className="w-4 h-4" />
                 <span>Local Cuisine &amp; Specialties ({region.state})</span>
@@ -411,7 +423,7 @@ export function SpotRoutePage() {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-5 space-y-3">
+            <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 sm:p-5 space-y-3">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400">
                 <Info className="w-4 h-4" />
                 <span>Cultural Etiquette &amp; Travel Customs</span>
@@ -440,28 +452,28 @@ export function SpotRoutePage() {
       {validGallery.length > 0 && (
         <section
           id="photo-gallery"
-          className="scroll-mt-20 rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-6 sm:p-8 space-y-5 shadow-sm"
+          className="scroll-mt-20 rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 sm:p-8 space-y-4 sm:space-y-5 shadow-sm"
         >
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400">
               <Camera className="w-3.5 h-3.5" />
               <span>Visual Showcase</span>
             </div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+            <h2 className="font-display text-xl sm:text-3xl font-bold text-slate-900 dark:text-white">
               Photo Gallery of {spot.name}
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-              Real photographs from Wikimedia Commons &amp; Wikipedia. Click any photo to enlarge.
+              Real photographs from Wikimedia Commons &amp; Wikipedia. Tap any photo to enlarge.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
             {validGallery.map((photo, idx) => (
               <button
                 key={photo.url}
                 type="button"
                 onClick={() => setLightboxIndex(idx)}
-                className="group relative aspect-[4/3] overflow-hidden rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-100 dark:bg-slate-950 text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-terracotta-500"
+                className="group relative aspect-[4/3] overflow-hidden rounded-xl sm:rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-100 dark:bg-slate-950 text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-terracotta-500"
               >
                 <img
                   src={photo.url}
@@ -472,8 +484,8 @@ export function SpotRoutePage() {
                   className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-transparent opacity-80 group-hover:opacity-95 transition" />
-                <div className="absolute bottom-0 left-0 right-0 p-2.5 sm:p-3">
-                  <p className="text-[11px] sm:text-xs font-medium text-white line-clamp-2 leading-snug">
+                <div className="absolute bottom-0 left-0 right-0 p-2 sm:p-3">
+                  <p className="text-[11px] sm:text-xs font-medium text-white line-clamp-1 sm:line-clamp-2 leading-snug">
                     {photo.caption}
                   </p>
                 </div>
@@ -486,54 +498,57 @@ export function SpotRoutePage() {
       {/* SECTION 5: CONNECTIVITY HUB (Train | Bus | Step-by-Step) */}
       <section
         id="connectivity-hub"
-        className="scroll-mt-20 rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-5 sm:p-8 space-y-6 shadow-sm"
+        className="scroll-mt-20 rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 sm:p-8 space-y-5 sm:space-y-6 shadow-sm"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sand-200 dark:border-slate-800 pb-4">
-          <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap text-xs sm:text-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-sand-200 dark:border-slate-800 pb-4">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 whitespace-nowrap text-xs sm:text-sm no-scrollbar">
             <button
               type="button"
               onClick={() => setTab('train')}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold transition cursor-pointer shrink-0 ${
                 activeTab === 'train'
                   ? 'bg-terracotta-500 text-white shadow-sm'
                   : 'border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-terracotta-500'
               }`}
             >
               <TrainFront className="w-4 h-4" />
-              <span>Train Connectivity</span>
+              <span className="sm:hidden">Trains</span>
+              <span className="hidden sm:inline">Train Connectivity</span>
             </button>
 
             <button
               type="button"
               onClick={() => setTab('bus')}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold transition cursor-pointer shrink-0 ${
                 activeTab === 'bus'
                   ? 'bg-peacock-500 text-white shadow-sm'
                   : 'border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-peacock-500'
               }`}
             >
               <Bus className="w-4 h-4" />
-              <span>Bus Connectivity</span>
+              <span className="sm:hidden">Buses</span>
+              <span className="hidden sm:inline">Bus Connectivity</span>
             </button>
 
             <button
               type="button"
               onClick={() => setTab('steps')}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold transition cursor-pointer shrink-0 ${
                 activeTab === 'steps'
                   ? 'bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950 shadow-sm'
                   : 'border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
               }`}
             >
               <Route className="w-4 h-4" />
-              <span>Step-by-Step How to Go</span>
+              <span className="sm:hidden">Steps</span>
+              <span className="hidden sm:inline">Step-by-Step How to Go</span>
             </button>
           </div>
 
           <button
             type="button"
             onClick={() => setSuggestOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-terracotta-500 transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-terracotta-500 transition cursor-pointer self-start sm:self-auto"
           >
             <PlusCircle className="w-3.5 h-3.5 text-terracotta-500" />
             <span>Suggest Bus Timing / Hidden Place</span>
@@ -542,7 +557,7 @@ export function SpotRoutePage() {
 
         {/* TAB 1: TRAIN CONNECTIVITY */}
         {activeTab === 'train' && (
-          <div className="space-y-6 anim-fade-up">
+          <div className="space-y-5 sm:space-y-6 anim-fade-up">
             <LiveTrainChecker
               key={`${region.slug}-${spot.slug}`}
               stationCodeRaw={spot.train.stationCode}
@@ -570,11 +585,34 @@ export function SpotRoutePage() {
               </div>
             </div>
 
-            <div className="space-y-2">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            <div className="space-y-2.5">
+              <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 Verified Baseline Connecting Trains
               </h2>
-              <div className="overflow-x-auto rounded-2xl border border-sand-200 dark:border-slate-800">
+
+              {/* Mobile Card View (< md) */}
+              <div className="grid grid-cols-1 gap-2.5 md:hidden">
+                {spot.train.trains.map((t) => (
+                  <div
+                    key={`${t.number}-${t.name}-mob`}
+                    className="rounded-xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-3.5 space-y-1.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {t.number} &bull; {t.name}
+                      </span>
+                      <span className="font-semibold text-terracotta-600 dark:text-amber-400 shrink-0">
+                        {t.duration}
+                      </span>
+                    </div>
+                    <div className="text-slate-700 dark:text-slate-300">{t.route}</div>
+                    <div className="font-medium text-peacock-600 dark:text-teal-400">{t.frequency}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Tablet & Desktop Table View (md+) */}
+              <div className="hidden md:block overflow-x-auto rounded-2xl border border-sand-200 dark:border-slate-800">
                 <table className="w-full text-left text-xs sm:text-sm border-collapse">
                   <thead className="bg-sand-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 border-b border-sand-200 dark:border-slate-800">
                     <tr>
@@ -616,12 +654,12 @@ export function SpotRoutePage() {
               <span className="text-xs text-slate-500 dark:text-slate-400">
                 Always verify live running status &amp; seat availability on official Indian Railways portals:
               </span>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 w-full sm:w-auto">
                 <a
                   href={OFFICIAL_RAIL_PORTALS.ntes.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-terracotta-500 text-xs font-semibold text-terracotta-600 dark:text-amber-300 hover:bg-terracotta-500 hover:text-white transition"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-terracotta-500 text-xs font-semibold text-terracotta-600 dark:text-amber-300 hover:bg-terracotta-500 hover:text-white transition"
                 >
                   <span>Check Live Trains on NTES ({spot.train.stationCode})</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -630,7 +668,7 @@ export function SpotRoutePage() {
                   href={OFFICIAL_RAIL_PORTALS.irctc.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-terracotta-500 text-white text-xs font-semibold hover:bg-terracotta-600 transition"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-terracotta-500 text-white text-xs font-semibold hover:bg-terracotta-600 transition"
                 >
                   <span>Book on IRCTC</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -709,12 +747,12 @@ export function SpotRoutePage() {
               <span className="text-xs text-slate-500 dark:text-slate-400">
                 Verify state bus schedules or book directly on official portals:
               </span>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 w-full sm:w-auto">
                 <a
                   href={spot.bus.officialPortalUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-peacock-500 text-white text-xs font-semibold hover:bg-peacock-600 transition"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-peacock-500 text-white text-xs font-semibold hover:bg-peacock-600 transition"
                 >
                   <span>Open {spot.bus.officialPortalName}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -723,7 +761,7 @@ export function SpotRoutePage() {
                   href={OFFICIAL_RAIL_PORTALS.irctcBus.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-peacock-500 transition"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-peacock-500 transition"
                 >
                   <span>IRCTC Bus Portal</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -745,7 +783,7 @@ export function SpotRoutePage() {
               {spot.steps.map((st, idx) => (
                 <div
                   key={st.title}
-                  className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 sm:p-5 flex gap-4 items-start"
+                  className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-sand-50 dark:bg-slate-950 p-4 sm:p-5 flex gap-3 sm:gap-4 items-start"
                 >
                   <div className="w-8 h-8 rounded-full bg-terracotta-500 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
                     {idx + 1}
@@ -770,13 +808,13 @@ export function SpotRoutePage() {
 
       {/* SECTION 6: OTHER PLACES TO VISIT AROUND THIS REGION */}
       {otherPlaces.length > 0 && (
-        <section className="rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-6 sm:p-8 space-y-4 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
+        <section className="rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 sm:p-8 space-y-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
                 Must Visit &amp; Hidden Attractions
               </div>
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
+              <h2 className="font-display text-lg sm:text-2xl font-bold text-slate-900 dark:text-white">
                 Other places to visit around {region.name}
               </h2>
             </div>
@@ -817,15 +855,17 @@ export function SpotRoutePage() {
         </section>
       )}
 
-      {/* PHOTO GALLERY LIGHTBOX MODAL */}
+      {/* PHOTO GALLERY LIGHTBOX MODAL (Touch Swipe + Keyboard) */}
       {lightboxIndex !== null && validGallery[lightboxIndex] && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
           onClick={() => setLightboxIndex(null)}
         >
           <div
-            className="relative max-w-4xl w-full rounded-3xl overflow-hidden bg-slate-900 border border-slate-700 shadow-2xl"
+            className="relative max-w-4xl w-full rounded-2xl sm:rounded-3xl overflow-hidden bg-slate-900 border border-slate-700 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
+            onTouchStart={(e) => setTouchStartX(e.touches[0]?.clientX ?? null)}
+            onTouchEnd={(e) => handleLightboxTouchEnd(e.changedTouches[0]?.clientX ?? 0)}
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 text-xs text-slate-300">
               <span className="font-semibold">
@@ -835,18 +875,18 @@ export function SpotRoutePage() {
                 type="button"
                 onClick={() => setLightboxIndex(null)}
                 aria-label="Close photo lightbox"
-                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+                className="p-2 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="relative bg-black flex items-center justify-center max-h-[72vh]">
+            <div className="relative bg-black flex items-center justify-center max-h-[65vh] sm:max-h-[75vh]">
               <img
                 src={validGallery[lightboxIndex].url}
                 alt={validGallery[lightboxIndex].caption}
                 referrerPolicy="no-referrer"
-                className="max-h-[72vh] w-auto max-w-full object-contain"
+                className="max-h-[65vh] sm:max-h-[75vh] w-auto max-w-full object-contain select-none"
               />
 
               {validGallery.length > 1 && (
@@ -855,7 +895,7 @@ export function SpotRoutePage() {
                     type="button"
                     onClick={() => setLightboxIndex((lightboxIndex - 1 + validGallery.length) % validGallery.length)}
                     aria-label="Previous photo"
-                    className="absolute left-3 p-2.5 rounded-full bg-slate-950/70 hover:bg-terracotta-500 text-white transition cursor-pointer"
+                    className="absolute left-2 sm:left-3 p-2 sm:p-2.5 rounded-full bg-slate-950/70 hover:bg-terracotta-500 text-white transition cursor-pointer"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -863,7 +903,7 @@ export function SpotRoutePage() {
                     type="button"
                     onClick={() => setLightboxIndex((lightboxIndex + 1) % validGallery.length)}
                     aria-label="Next photo"
-                    className="absolute right-3 p-2.5 rounded-full bg-slate-950/70 hover:bg-terracotta-500 text-white transition cursor-pointer"
+                    className="absolute right-2 sm:right-3 p-2 sm:p-2.5 rounded-full bg-slate-950/70 hover:bg-terracotta-500 text-white transition cursor-pointer"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>
@@ -871,7 +911,7 @@ export function SpotRoutePage() {
               )}
             </div>
 
-            <div className="px-5 py-3.5 text-xs sm:text-sm text-slate-200 bg-slate-900">
+            <div className="px-4 sm:px-5 py-3 text-xs sm:text-sm text-slate-200 bg-slate-900">
               {validGallery[lightboxIndex].caption}
             </div>
           </div>

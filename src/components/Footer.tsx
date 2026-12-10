@@ -33,9 +33,9 @@ export function Footer() {
   }, []);
 
   return (
-    <footer className="mt-16 border-t border-sand-200 dark:border-slate-800 bg-white/70 dark:bg-indigoNight-900/60">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 md:grid-cols-12 gap-8 text-xs sm:text-sm">
-        <div className="md:col-span-5 space-y-2.5">
+    <footer className="mt-12 sm:mt-16 border-t border-sand-200 dark:border-slate-800 bg-white/70 dark:bg-indigoNight-900/60">
+      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-8 sm:py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-7 sm:gap-8 text-xs sm:text-sm">
+        <div className="sm:col-span-2 lg:col-span-5 space-y-2.5">
           <div className="flex items-center gap-2 font-display font-bold text-lg text-slate-900 dark:text-white">
             <Compass className="w-5 h-5 text-terracotta-500" />
             <span>Nomad</span>
@@ -44,7 +44,7 @@ export function Footer() {
             Built to celebrate India&rsquo;s diversity and connect every traveler&mdash;from bustling railway junctions to quiet heritage craft villages and mountain valleys.
           </p>
           <div className="inline-flex items-center gap-1.5 text-xs text-peacock-600 dark:text-teal-400 font-medium pt-1">
-            <ShieldCheck className="w-4 h-4" />
+            <ShieldCheck className="w-4 h-4 shrink-0" />
             <span>Verified railhead codes, live RailCore API &amp; official State RTC links</span>
           </div>
 
@@ -77,13 +77,13 @@ export function Footer() {
           )}
         </div>
 
-        <div className="md:col-span-4 space-y-2">
+        <div className="lg:col-span-4 space-y-2.5">
           <div className="font-semibold text-slate-900 dark:text-white">Explore Regions</div>
           <div className="flex flex-wrap gap-2">
             {INDIA_REGIONS.map((region) => (
               <Link
                 key={region.slug}
-                to={`/places/${region.slug}/${region.places[0].slug}?tab=train`}
+                to={`/destination/${encodeURIComponent(region.name)}`}
                 className="text-xs px-2.5 py-1 rounded-full border border-sand-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-terracotta-500 transition"
               >
                 {region.name}
@@ -92,7 +92,7 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="md:col-span-3 space-y-2">
+        <div className="lg:col-span-3 space-y-2.5">
           <div className="font-semibold text-slate-900 dark:text-white">Official Portals</div>
           <ul className="space-y-1.5 text-xs">
             <li>

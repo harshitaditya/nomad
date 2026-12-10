@@ -45,20 +45,20 @@ export function HeroScene({ onExploreClick, onWhyClick }: HeroSceneProps) {
   };
 
   return (
-    <section className="relative overflow-hidden rounded-3xl border border-sand-200 dark:border-slate-800 bg-gradient-to-br from-amber-50/90 via-sand-50 to-teal-50/70 dark:from-indigoNight-900 dark:via-slate-900 dark:to-teal-950/40 shadow-sm">
+    <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-gradient-to-br from-amber-50/90 via-sand-50 to-teal-50/70 dark:from-indigoNight-900 dark:via-slate-900 dark:to-teal-950/40 shadow-sm">
       {/* Subtle Ambient Glows */}
       <div className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-terracotta-500/15 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-peacock-500/15 blur-3xl" />
 
-      <div className="relative p-6 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <div className="relative p-4 sm:p-8 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
         {/* Left Copy & Direct Place Launcher */}
-        <div className="lg:col-span-7 space-y-5 anim-fade-up">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-terracotta-500/30 bg-white/80 dark:bg-slate-900/75 text-xs font-semibold text-terracotta-700 dark:text-amber-300 shadow-sm">
-            <Sparkles className="w-3.5 h-3.5" />
+        <div className="lg:col-span-7 space-y-4 sm:space-y-5 anim-fade-up">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-terracotta-500/30 bg-white/80 dark:bg-slate-900/75 text-[11px] sm:text-xs font-semibold text-terracotta-700 dark:text-amber-300 shadow-sm">
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
             <span>Rooted in India&rsquo;s Diversity &bull; Built for Today&rsquo;s Traveler</span>
           </div>
 
-          <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 dark:text-white leading-[1.12]">
+          <h1 className="font-display text-[1.7rem] leading-[1.15] sm:text-4xl lg:text-5xl font-bold tracking-tight text-slate-900 dark:text-white">
             Explore India&rsquo;s{' '}
             <span className="text-terracotta-600 dark:text-amber-400">Living Culture</span>,{' '}
             <span className="text-peacock-600 dark:text-teal-400">Real Galleries</span> &amp; Verified Rail/Bus Routes.
@@ -78,27 +78,27 @@ export function HeroScene({ onExploreClick, onWhyClick }: HeroSceneProps) {
                   type="text"
                   value={placeInput}
                   onChange={(e) => setPlaceInput(e.target.value)}
-                  placeholder="Enter any place in India (e.g. Jaipur, Manali, Munnar, Leh)..."
+                  placeholder="Enter any place (Jaipur, Manali, Munnar, Leh)..."
                   aria-label="Enter any place in India"
                   className="w-full pl-10 pr-3 py-2.5 text-sm bg-transparent text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
                 />
               </div>
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-sm font-semibold shadow-sm transition cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-sm font-semibold shadow-sm transition cursor-pointer shrink-0 w-full sm:w-auto"
               >
                 <span>Open Destination</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="text-slate-500 dark:text-slate-400 font-medium mr-1">Try opening:</span>
+            <div className="flex items-center gap-1.5 text-xs overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0 no-scrollbar">
+              <span className="text-slate-500 dark:text-slate-400 font-medium mr-1 shrink-0">Try:</span>
               {QUICK_DESTINATIONS.map((place) => (
                 <Link
                   key={place}
                   to={`/destination/${encodeURIComponent(place)}`}
-                  className="px-2.5 py-1 rounded-full border border-sand-300 dark:border-slate-700 bg-white/75 dark:bg-slate-900/75 text-slate-700 dark:text-slate-200 hover:border-terracotta-500 hover:text-terracotta-600 dark:hover:text-amber-300 font-medium transition"
+                  className="px-3 py-1 rounded-full border border-sand-300 dark:border-slate-700 bg-white/75 dark:bg-slate-900/75 text-slate-700 dark:text-slate-200 hover:border-terracotta-500 hover:text-terracotta-600 dark:hover:text-amber-300 font-medium transition shrink-0"
                 >
                   {place}
                 </Link>
@@ -106,11 +106,11 @@ export function HeroScene({ onExploreClick, onWhyClick }: HeroSceneProps) {
             </div>
           </form>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3 pt-1">
             <button
               type="button"
               onClick={onExploreClick}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-sand-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-slate-800 dark:text-slate-200 hover:border-terracotta-500 text-xs sm:text-sm font-semibold transition cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-sand-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-slate-800 dark:text-slate-200 hover:border-terracotta-500 text-xs sm:text-sm font-semibold transition cursor-pointer"
             >
               <span>Browse Curated Regions</span>
               <ArrowDown className="w-4 h-4 text-terracotta-500" />
@@ -118,7 +118,7 @@ export function HeroScene({ onExploreClick, onWhyClick }: HeroSceneProps) {
             <button
               type="button"
               onClick={onWhyClick}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-sand-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-slate-800 dark:text-slate-200 hover:border-terracotta-500 text-xs sm:text-sm font-semibold transition cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-sand-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-slate-800 dark:text-slate-200 hover:border-terracotta-500 text-xs sm:text-sm font-semibold transition cursor-pointer"
             >
               <Compass className="w-4 h-4 text-terracotta-500" />
               <span>Why We Built Nomad</span>
@@ -128,7 +128,7 @@ export function HeroScene({ onExploreClick, onWhyClick }: HeroSceneProps) {
 
         {/* Right Animated Travel Scene */}
         <div className="lg:col-span-5">
-          <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-white/85 dark:bg-slate-950/75 p-4 sm:p-5 space-y-4 shadow-sm backdrop-blur">
+          <div className="rounded-2xl border border-sand-200 dark:border-slate-800 bg-white/85 dark:bg-slate-950/75 p-3.5 sm:p-5 space-y-3.5 sm:space-y-4 shadow-sm backdrop-blur">
             <svg viewBox="0 0 400 220" className="w-full h-auto rounded-xl" aria-label="Animated Indian landscape and rail journey">
               <defs>
                 <linearGradient id="nomadSky" x1="0" y1="0" x2="0" y2="1">
