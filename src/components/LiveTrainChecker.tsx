@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -62,6 +62,7 @@ interface LiveStatusState {
 interface LiveTrainCheckerProps {
   stationCodeRaw: string;
   spotName: string;
+  defaultDate?: string;
 }
 
 const POPULAR_ORIGINS = [
@@ -101,7 +102,7 @@ function formatUpdatedLabel(iso?: string, source?: string): string {
   return `${prefix} · ${hrs}h ago`;
 }
 
-export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerProps) {
+export function LiveTrainChecker({ stationCodeRaw, spotName, defaultDate }: LiveTrainCheckerProps) {
   const destinationCodes = useMemo(() => {
     const parts = stationCodeRaw
       .split('/')
@@ -118,7 +119,13 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
 
   const [fromCode, setFromCode] = useState('NDLS');
   const [toCode, setToCode] = useState(defaultDest);
-  const [date, setDate] = useState(getTomorrowDate);
+  const [date, setDate] = useState(() => defaultDate || getTomorrowDate());
+
+  useEffect(() => {
+    if (defaultDate && /^\d{4}-\d{2}-\d{2}$/.test(defaultDate)) {
+      setDate(defaultDate);
+    }
+  }, [defaultDate]);
 
   const [loadingTrains, setLoadingTrains] = useState(false);
   const [trainsError, setTrainsError] = useState<string | null>(null);
@@ -283,7 +290,7 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
         )}
       </div>
 
-      {/* Multi-device Responsive Controls: 1-col phones, 2-col tablets, 12-col desktop bar */}
+      {/* Multi-device Responsive Controls */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
         <div className="sm:col-span-2 lg:col-span-5">
           <label htmlFor="liveFromInput" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
@@ -373,7 +380,6 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
         </div>
       </div>
 
-      {/* Error Message */}
       {trainsError && (
         <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -381,7 +387,6 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
         </div>
       )}
 
-      {/* Live Trains Results */}
       {trains !== null && (
         <div className="space-y-2.5 pt-1">
           {trains.length === 0 ? (
@@ -464,7 +469,6 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
                       </div>
                     </div>
 
-                    {/* Fare Output */}
                     {fareState?.error && (
                       <div className="text-xs text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                         <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -497,7 +501,6 @@ export function LiveTrainChecker({ stationCodeRaw, spotName }: LiveTrainCheckerP
                       </div>
                     )}
 
-                    {/* Live Running Status Output */}
                     {liveState?.error && (
                       <div className="text-xs text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                         <AlertCircle className="w-3.5 h-3.5 shrink-0" />

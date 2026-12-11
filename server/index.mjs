@@ -11,6 +11,7 @@ import {
   searchStationsByName,
 } from './lib/railClient.mjs';
 import { buildDynamicDestination, computeTravelRoute } from './lib/dynamicPlace.mjs';
+import { buildTripItinerary } from './lib/tripPlanner.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,7 +20,7 @@ const DIST_DIR = path.resolve(__dirname, '../dist');
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
 
-app.use(express.json({ limit: '64kb' }));
+app.use(express.json({ limit: '128kb' }));
 
 // In-memory fallback caches
 const memRouteCache = new Map();
@@ -29,12 +30,12 @@ const memLiveCache = new Map();
 const memDestCache = new Map();
 const memRoadRouteCache = new Map();
 
-const ROUTE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const FARE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const SEAT_TTL_MS = 10 * 60 * 1000; // 10 minutes
-const LIVE_TTL_MS = 2 * 60 * 1000; // 2 minutes
-const DEST_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
-const ROAD_ROUTE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const ROUTE_TTL_MS = 24 * 60 * 60 * 1000;
+const FARE_TTL_MS = 24 * 60 * 60 * 1000;
+const SEAT_TTL_MS = 10 * 60 * 1000;
+const LIVE_TTL_MS = 2 * 60 * 1000;
+const DEST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const ROAD_ROUTE_TTL_MS = 60 * 60 * 1000;
 
 const STATION_RE = /^[A-Z0-9]{2,6}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -48,8 +49,14 @@ function isFresh(timestamp, ttlMs) {
   return Number.isFinite(parsed) && Date.now() - parsed < ttlMs;
 }
 
+// Require schemaVersion >= 3 (stayGuide + coordinates + Meghalaya GHY railhead fixes)
 function hasRichSteps(payload) {
-  return Array.isArray(payload?.connectivity?.stepByStep) && payload.connectivity.stepByStep.length >= 5;
+  return (
+    Number(payload?.schemaVersion || 0) >= 3 &&
+    Boolean(payload?.stayGuide?.recommendedStayArea) &&
+    Array.isArray(payload?.connectivity?.stepByStep) &&
+    payload.connectivity.stepByStep.length >= 5
+  );
 }
 
 // 1. Health endpoint
@@ -68,7 +75,7 @@ app.get('/api/health', async (_req, res) => {
   });
 });
 
-// 2. Dynamic Destination Lookup (ANY Indian Place -> Culture, Gallery, Nearby Spots, Nearest Rail & Bus)
+// 2. Dynamic Destination Lookup (ANY Indian Place -> Culture, Gallery, Nearby Spots, StayGuide, Nearest Rail & Bus)
 app.get('/api/destination', async (req, res) => {
   const rawQuery = String(req.query.q || '').trim();
   const forceRefresh = req.query.refresh === 'true';
@@ -144,7 +151,7 @@ app.get('/api/destination', async (req, res) => {
   }
 });
 
-// 2b. Interactive Map Route Lookup (Current GPS / Origin City -> Destination Highway Path & Distance)
+// 2b. Interactive Map Route Lookup
 app.get('/api/route', async (req, res) => {
   const fromLat = req.query.fromLat !== undefined && req.query.fromLat !== '' ? Number(req.query.fromLat) : null;
   const fromLon = req.query.fromLon !== undefined && req.query.fromLon !== '' ? Number(req.query.fromLon) : null;
@@ -174,6 +181,34 @@ app.get('/api/route', async (req, res) => {
     return res.status(502).json({
       ok: false,
       error: err instanceof Error ? err.message : 'Could not calculate route right now.',
+    });
+  }
+});
+
+// 2c. Stay-First Dynamic Multi-Day Trip Planner API
+app.post('/api/trip-plan', async (req, res) => {
+  const { destination, q, arrivalDate, days, startHour, overnightChoice, focusSpot } = req.body || {};
+  try {
+    let destObj = destination;
+    if (!destObj && q) {
+      destObj = await buildDynamicDestination(String(q).trim());
+    }
+    if (!destObj || !destObj.title) {
+      return res.status(400).json({ ok: false, error: 'Destination payload or query "q" is required.' });
+    }
+    const itinerary = buildTripItinerary({
+      destination: destObj,
+      arrivalDate: arrivalDate ? String(arrivalDate) : '',
+      days: Number(days) || 3,
+      startHour: Number(startHour) || 9.5,
+      overnightChoice: overnightChoice === 'stay' ? 'stay' : 'overnight',
+      focusSpot: focusSpot ? String(focusSpot) : '',
+    });
+    return res.json({ ok: true, itinerary });
+  } catch (err) {
+    return res.status(500).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Failed to build stay-first itinerary.',
     });
   }
 });

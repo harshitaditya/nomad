@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,6 +26,7 @@ import {
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { LiveTrainChecker } from '../components/LiveTrainChecker';
 import { RouteMapCard } from '../components/RouteMapCard';
+import { StayTourStudio } from '../components/StayTourStudio';
 import { SuggestUpdateModal } from '../components/SuggestUpdateModal';
 import { INDIA_REGIONS, OFFICIAL_RAIL_PORTALS } from '../data/indiaPlaces';
 
@@ -39,6 +40,7 @@ interface DynamicPlaceCard {
   distanceLabel: string;
   summary: string;
   imageUrl: string | null;
+  coordinates?: { lat: number; lon: number } | null;
   curatedRegionSlug?: string;
   curatedSpotSlug?: string;
 }
@@ -53,6 +55,19 @@ interface DestinationPayload {
   coordinates: { lat: number; lon: number } | null;
   curatedRegionSlug: string | null;
   heroImage: string | null;
+  stayGuide?: {
+    recommendedStayArea: string;
+    stayCoords: { lat: number; lon: number } | null;
+    stayReason: string;
+    distanceFromRail: string;
+    distanceFromBus: string;
+    reachStayModes: {
+      localBus: string;
+      sharedVan: string;
+      privateCab: string;
+      rentalTwoWheeler: string;
+    };
+  };
   quickFacts: {
     cultureHighlight: string;
     nearestStationName: string;
@@ -93,7 +108,15 @@ interface DynamicBusSchedule {
   approx_fare?: string | null;
 }
 
-const FALLBACK_SUGGESTIONS = ['Jaipur', 'Manali', 'Hampi', 'Varanasi', 'Munnar', 'Udaipur'];
+const FALLBACK_SUGGESTIONS = ['Jaipur', 'Meghalaya', 'Bishop Falls', 'Hampi', 'Munnar', 'Varanasi'];
+
+function getDefaultArrivalDate(): string {
+  const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 function formatFreshness(iso?: string, source?: string): string {
   const label = source === 'live' ? 'Live Cultural Data' : 'Cached in Supabase';
@@ -115,6 +138,7 @@ export function DestinationPage() {
   const rawTab = searchParams.get('tab');
 
   const [topSearch, setTopSearch] = useState(decodedQuery);
+  const [arrivalDate, setArrivalDate] = useState(getDefaultArrivalDate);
   const [destination, setDestination] = useState<DestinationPayload | null>(null);
   const [meta, setMeta] = useState<{ source: string; cachedAt: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -248,33 +272,40 @@ export function DestinationPage() {
     const seenNames = new Set<string>();
     const list: DynamicPlaceCard[] = [];
 
-    if (curatedRegion) {
-      for (const spot of curatedRegion.places) {
-        const key = spot.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    // Prioritize clean sights returned by server (including curated circuits with coords)
+    for (const p of destination.places) {
+      const key = p.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!seenNames.has(key)) {
         seenNames.add(key);
-        const matchedDynamic = destination.places.find((p) => {
-          const dp = p.name.toLowerCase().replace(/[^a-z0-9]/g, '');
-          return dp.includes(key) || key.includes(dp);
+        const matchedCurated = curatedRegion?.places.find((sp) => {
+          const sk = sp.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+          return sk.includes(key) || key.includes(sk);
         });
         list.push({
-          slug: spot.slug,
-          name: spot.name,
-          category: spot.category,
-          distanceLabel: spot.distanceFromHub,
-          summary: spot.summary,
-          imageUrl: matchedDynamic?.imageUrl || null,
-          curatedRegionSlug: curatedRegion.slug,
-          curatedSpotSlug: spot.slug,
+          ...p,
+          curatedRegionSlug: matchedCurated ? curatedRegion?.slug : undefined,
+          curatedSpotSlug: matchedCurated?.slug,
         });
       }
     }
 
-    for (const p of destination.places) {
-      const key = p.name.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const overlaps = Array.from(seenNames).some((existing) => existing.includes(key) || key.includes(existing));
-      if (!overlaps) {
-        seenNames.add(key);
-        list.push(p);
+    if (curatedRegion) {
+      for (const spot of curatedRegion.places) {
+        const key = spot.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const overlaps = Array.from(seenNames).some((existing) => existing.includes(key) || key.includes(existing));
+        if (!overlaps) {
+          seenNames.add(key);
+          list.push({
+            slug: spot.slug,
+            name: spot.name,
+            category: spot.category,
+            distanceLabel: spot.distanceFromHub,
+            summary: spot.summary,
+            imageUrl: null,
+            curatedRegionSlug: curatedRegion.slug,
+            curatedSpotSlug: spot.slug,
+          });
+        }
       }
     }
 
@@ -289,7 +320,7 @@ export function DestinationPage() {
   const mustCount = combinedPlaces.filter((p) => p.category === 'must').length;
   const hiddenCount = combinedPlaces.filter((p) => p.category === 'hidden').length;
 
-  const handleTopSearchSubmit = (e: React.FormEvent) => {
+  const handleTopSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
     const cleaned = topSearch.trim();
     if (!cleaned) return;
@@ -297,8 +328,10 @@ export function DestinationPage() {
     navigate(`/destination/${encodeURIComponent(cleaned)}${qs}`);
   };
 
-  const scrollToHowToGo = (target: 'map' | ConnectivityTab) => {
-    if (target === 'train' || target === 'bus') {
+  const scrollToHowToGo = (target: 'studio' | 'map' | ConnectivityTab) => {
+    if (target === 'studio') {
+      document.getElementById('tour-studio')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (target === 'train' || target === 'bus') {
       setActiveTab(target);
       document.getElementById('transport-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else {
@@ -328,15 +361,15 @@ export function DestinationPage() {
       <div className="space-y-6 anim-fade-up">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            to="/"
+            to="/explore"
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-indigoNight-900 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100"
           >
             <ArrowLeft className="w-4 h-4 text-terracotta-500" />
-            <span>Back to Nomad</span>
+            <span>Back to Nomad Explorer</span>
           </Link>
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-terracotta-500/15 text-terracotta-700 dark:text-amber-300 text-xs font-semibold">
             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-            <span>Building cultural guide, route map &amp; gallery for &ldquo;{decodedQuery}&rdquo;...</span>
+            <span>Building Stay-First trip, route map &amp; gallery for &ldquo;{decodedQuery}&rdquo;...</span>
           </div>
         </div>
 
@@ -346,10 +379,6 @@ export function DestinationPage() {
             <div key={idx} className="h-28 rounded-2xl bg-sand-200/70 dark:bg-slate-800/60 animate-pulse" />
           ))}
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7 h-56 rounded-2xl sm:rounded-3xl bg-sand-200/70 dark:bg-slate-800/60 animate-pulse" />
-          <div className="lg:col-span-5 h-56 rounded-2xl sm:rounded-3xl bg-sand-200/70 dark:bg-slate-800/60 animate-pulse" />
-        </div>
       </div>
     );
   }
@@ -358,11 +387,11 @@ export function DestinationPage() {
     return (
       <div className="space-y-6 anim-fade-up">
         <Link
-          to="/"
+          to="/explore"
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-indigoNight-900 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 hover:border-terracotta-500 transition"
         >
           <ArrowLeft className="w-4 h-4 text-terracotta-500" />
-          <span>Back to Home</span>
+          <span>Back to Nomad Explorer</span>
         </Link>
 
         <div className="rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-6 sm:p-10 text-center space-y-5 shadow-sm">
@@ -383,7 +412,7 @@ export function DestinationPage() {
                 type="text"
                 value={topSearch}
                 onChange={(e) => setTopSearch(e.target.value)}
-                placeholder="Try Jaipur, Manali, Varanasi..."
+                placeholder="Try Jaipur, Meghalaya, Bishop Falls..."
                 className="w-full pl-10 pr-3 py-2.5 text-sm rounded-xl border border-sand-300 dark:border-slate-700 bg-sand-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-terracotta-500"
               />
             </div>
@@ -419,8 +448,8 @@ export function DestinationPage() {
       {/* Top Action & Search Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
         <Link
-          to="/"
-          className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-indigoNight-900 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 hover:border-terracotta-500 transition self-start"
+          to="/explore"
+          className="tactile-btn inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl border border-sand-300 dark:border-slate-700 bg-white dark:bg-indigoNight-900 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 hover:border-terracotta-500 transition self-start"
         >
           <ArrowLeft className="w-4 h-4 text-terracotta-500" />
           <span>Back to Nomad Explorer</span>
@@ -439,7 +468,7 @@ export function DestinationPage() {
           </div>
           <button
             type="submit"
-            className="px-4 py-2 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs sm:text-sm font-semibold transition cursor-pointer shrink-0"
+            className="tactile-btn px-4 py-2 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs sm:text-sm font-semibold transition cursor-pointer shrink-0"
           >
             Go
           </button>
@@ -447,7 +476,7 @@ export function DestinationPage() {
       </div>
 
       {/* SECTION 1: FULL-BLEED CULTURAL HERO BANNER */}
-      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 min-h-[300px] sm:min-h-[380px] lg:min-h-[430px] flex flex-col justify-between shadow-md bg-gradient-to-br from-slate-900 via-terracotta-700 to-indigoNight-950">
+      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 min-h-[300px] sm:min-h-[380px] lg:min-h-[420px] flex flex-col justify-between shadow-md bg-gradient-to-br from-slate-900 via-terracotta-700 to-indigoNight-950">
         {destination.heroImage && !heroImgFailed && (
           <img
             src={destination.heroImage}
@@ -480,7 +509,7 @@ export function DestinationPage() {
               onClick={() => loadDestination(decodedQuery, true)}
               disabled={refreshing}
               title="Refresh live data from Wikipedia, Wikimedia & RailCore"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/70 hover:bg-terracotta-600 backdrop-blur-md border border-white/20 text-xs font-semibold text-white transition cursor-pointer disabled:opacity-50"
+              className="tactile-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/70 hover:bg-terracotta-600 backdrop-blur-md border border-white/20 text-xs font-semibold text-white transition cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
               <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
@@ -501,16 +530,16 @@ export function DestinationPage() {
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="button"
-              onClick={() => scrollToHowToGo('map')}
-              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
+              onClick={() => scrollToHowToGo('studio')}
+              className="tactile-btn inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
             >
               <Route className="w-4 h-4" />
-              <span>How to Go &amp; Live Map</span>
+              <span>Plan Stay &amp; Daily Trip</span>
             </button>
             <button
               type="button"
               onClick={() => scrollToHowToGo('train')}
-              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-peacock-500 hover:bg-peacock-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
+              className="tactile-btn inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-peacock-500 hover:bg-peacock-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
             >
               <TrainFront className="w-4 h-4" />
               <span>Live Trains ({destination.quickFacts.nearestStationCode})</span>
@@ -518,7 +547,7 @@ export function DestinationPage() {
             {validGallery.length > 0 && (
               <a
                 href="#photo-gallery"
-                className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white text-xs sm:text-sm font-semibold transition"
+                className="tactile-btn inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white text-xs sm:text-sm font-semibold transition"
               >
                 <Camera className="w-4 h-4" />
                 <span>View {validGallery.length} Photos</span>
@@ -597,7 +626,15 @@ export function DestinationPage() {
         </div>
       </section>
 
-      {/* SECTION 3: ABOUT & CULTURAL IDENTITY (2 COLUMNS) */}
+      {/* SECTION 3: STAY-FIRST MULTI-MODAL GUIDED TRIP STUDIO */}
+      <StayTourStudio
+        destination={destination}
+        focusSpotName={decodedQuery}
+        arrivalDate={arrivalDate}
+        onArrivalDateChange={setArrivalDate}
+      />
+
+      {/* SECTION 4: ABOUT & CULTURAL IDENTITY */}
       <section className="rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 sm:p-8 shadow-sm">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-7">
           <div className="lg:col-span-7 space-y-4">
@@ -656,7 +693,7 @@ export function DestinationPage() {
         </div>
       </section>
 
-      {/* SECTION 4: DEDICATED PHOTO GALLERY */}
+      {/* SECTION 5: DEDICATED PHOTO GALLERY */}
       <section id="photo-gallery" className="scroll-mt-20 rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 sm:p-8 space-y-4 sm:space-y-5 shadow-sm">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400">
@@ -700,7 +737,7 @@ export function DestinationPage() {
         ) : (
           <div className="rounded-2xl border border-dashed border-sand-300 dark:border-slate-700 bg-sand-50 dark:bg-slate-950 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
             <div className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-              No public-domain geotagged photos loaded directly for {destination.title} yet. You can browse verified community photos on Wikimedia Commons:
+              No public-domain geotagged photos loaded directly for {destination.title} yet. Browse verified photos on Wikimedia Commons:
             </div>
             <a
               href={`https://commons.wikimedia.org/w/index.php?search=${encodeURIComponent(destination.title + ' India')}`}
@@ -715,7 +752,7 @@ export function DestinationPage() {
         )}
       </section>
 
-      {/* SECTION 5: MUST VISIT & HIDDEN GEMS NEARBY */}
+      {/* SECTION 6: VERIFIED MUST VISIT & HIDDEN PLACES */}
       <section className="rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 sm:p-8 space-y-5 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3.5">
           <div className="space-y-1">
@@ -724,7 +761,7 @@ export function DestinationPage() {
               <span>Must Visit &amp; Hidden Attractions</span>
             </div>
             <h2 className="font-display text-xl sm:text-3xl font-bold text-slate-900 dark:text-white">
-              Places to Visit in &amp; around {destination.title}
+              Verified Sights in &amp; around {destination.title}
             </h2>
           </div>
 
@@ -878,11 +915,11 @@ export function DestinationPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => scrollToHowToGo('map')}
+                          onClick={() => scrollToHowToGo('studio')}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-terracotta-500 text-xs font-semibold transition ml-auto cursor-pointer"
                         >
                           <Route className="w-3.5 h-3.5" />
-                          <span>Route &amp; Map</span>
+                          <span>In Trip Chain</span>
                         </button>
                       </>
                     )}
@@ -906,7 +943,7 @@ export function DestinationPage() {
         )}
       </section>
 
-      {/* SECTION 6: HOW TO GO + INTERACTIVE CURRENT LOCATION MAP + LIVE TRANSPORT */}
+      {/* SECTION 7: INTERACTIVE ORIGIN ROUTE MAP + LIVE TRAINS & STATE BUSES */}
       <section
         id="connectivity-hub"
         className="scroll-mt-20 rounded-2xl sm:rounded-3xl border border-sand-200 dark:border-slate-800 bg-white dark:bg-indigoNight-900 p-4 sm:p-8 space-y-6 shadow-sm"
@@ -915,27 +952,26 @@ export function DestinationPage() {
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-terracotta-600 dark:text-amber-400">
               <Route className="w-3.5 h-3.5" />
-              <span>Easy Step-by-Step Guide &amp; Route Map</span>
+              <span>Origin City to Destination + Live Trains &amp; State Buses</span>
             </div>
             <h2 className="font-display text-xl sm:text-3xl font-bold text-slate-900 dark:text-white">
-              How to Reach {destination.title}
+              Reaching {destination.title} From Your Home City
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-              See your live route map from your current location and clear instructions by train, bus &amp; local last-mile rides.
+              Plot the highway route from your current GPS or home city and check live RailCore trains for your arrival date ({arrivalDate}).
             </p>
           </div>
 
           <button
             type="button"
             onClick={() => setSuggestOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-terracotta-500 transition cursor-pointer"
+            className="tactile-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-sand-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-terracotta-500 transition cursor-pointer"
           >
             <PlusCircle className="w-3.5 h-3.5 text-terracotta-500" />
             <span>Suggest Bus Timing / Hidden Place</span>
           </button>
         </div>
 
-        {/* Always-visible Side-by-Side Route Map + Clear Step-by-Step Guide */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           <div className="lg:col-span-6 flex flex-col">
             <RouteMapCard
@@ -949,7 +985,7 @@ export function DestinationPage() {
           <div className="lg:col-span-6 space-y-3 flex flex-col justify-between">
             <div className="space-y-2.5">
               <div className="text-xs font-bold uppercase tracking-wider text-peacock-600 dark:text-teal-400 px-1">
-                Easy Step-by-Step Instructions ({fromOrigin || 'Your City'} &rarr; {destination.title})
+                Easy Arrival Guide ({fromOrigin || 'Your City'} &rarr; {destination.title})
               </div>
               {destination.connectivity.stepByStep.map((st, idx) => (
                 <div
@@ -971,13 +1007,12 @@ export function DestinationPage() {
           </div>
         </div>
 
-        {/* Live Trains & Bus Connectivity Tabs */}
         <div id="transport-tabs" className="scroll-mt-24 pt-4 border-t border-sand-200 dark:border-slate-800 space-y-5">
           <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 whitespace-nowrap text-xs sm:text-sm no-scrollbar">
             <button
               type="button"
               onClick={() => setActiveTab('train')}
-              className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold transition cursor-pointer shrink-0 ${
+              className={`tactile-btn inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold transition cursor-pointer shrink-0 ${
                 activeTab === 'train'
                   ? 'bg-terracotta-500 text-white shadow-sm'
                   : 'border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-terracotta-500'
@@ -991,7 +1026,7 @@ export function DestinationPage() {
             <button
               type="button"
               onClick={() => setActiveTab('bus')}
-              className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold transition cursor-pointer shrink-0 ${
+              className={`tactile-btn inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold transition cursor-pointer shrink-0 ${
                 activeTab === 'bus'
                   ? 'bg-peacock-500 text-white shadow-sm'
                   : 'border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-peacock-500'
@@ -1056,6 +1091,7 @@ export function DestinationPage() {
                 key={`${destination.slug}-${activeStation}`}
                 stationCodeRaw={activeStation}
                 spotName={destination.title}
+                defaultDate={arrivalDate}
               />
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

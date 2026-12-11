@@ -1,19 +1,12 @@
 import { getStateCulture, STATE_CULTURE_MAP } from '../data/stateCulture.mjs';
+import { CURATED_CIRCUIT_HINTS, findCuratedCircuit } from '../data/curatedCircuits.mjs';
 import { searchStationsByName } from './railClient.mjs';
 
 const WIKI_USER_AGENT = 'NomadIndiaTravel/1.0 (https://nomad-production-9a414f1d.up.railway.app)';
 
 const CURATED_HINTS = {
-  // Curated 8 Regions & Sub-spots
-  hampi: { stationCode: 'HPT', stationName: 'Hosapete Junction', dist: '13 km', state: 'Karnataka', regionSlug: 'hampi' },
+  ...CURATED_CIRCUIT_HINTS,
   hosapete: { stationCode: 'HPT', stationName: 'Hosapete Junction', dist: 'City Center', state: 'Karnataka', regionSlug: 'hampi' },
-  anegundi: { stationCode: 'HPT', stationName: 'Hosapete Junction', dist: '18 km', state: 'Karnataka', regionSlug: 'hampi' },
-  meghalaya: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '95 km to Shillong', state: 'Meghalaya', regionSlug: 'meghalaya' },
-  shillong: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '95 km', state: 'Meghalaya', regionSlug: 'meghalaya' },
-  cherrapunji: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '148 km', state: 'Meghalaya', regionSlug: 'meghalaya' },
-  sohra: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '148 km', state: 'Meghalaya', regionSlug: 'meghalaya' },
-  mawlynnong: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '170 km', state: 'Meghalaya', regionSlug: 'meghalaya' },
-  dawki: { stationCode: 'GHY', stationName: 'Guwahati Railway Station', dist: '175 km', state: 'Meghalaya', regionSlug: 'meghalaya' },
   spiti: { stationCode: 'CDG', stationName: 'Chandigarh / Shimla (SML)', dist: 'Mountain Highway via Kinnaur', state: 'Himachal Pradesh', regionSlug: 'spiti' },
   kaza: { stationCode: 'CDG', stationName: 'Chandigarh / Shimla (SML)', dist: 'Mountain Highway via Kinnaur', state: 'Himachal Pradesh', regionSlug: 'spiti' },
   varanasi: { stationCode: 'BSB', stationName: 'Varanasi Junction / Banaras (BNRS)', dist: 'City Center', state: 'Uttar Pradesh', regionSlug: 'varanasi' },
@@ -31,7 +24,7 @@ const CURATED_HINTS = {
   konark: { stationCode: 'PURI', stationName: 'Puri Railway Station', dist: '35 km', state: 'Odisha', regionSlug: 'puri' },
   raghurajpur: { stationCode: 'PURI', stationName: 'Puri Railway Station', dist: '12 km', state: 'Odisha', regionSlug: 'puri' },
 
-  // Major Pan-India Hubs, Hill Stations & Heritage Towns
+  // Major Pan-India Hubs
   manali: { stationCode: 'CDG', stationName: 'Chandigarh Jn / Joginder Nagar (JDNX)', dist: '~145 km (JDNX) / ~300 km (CDG)', state: 'Himachal Pradesh', regionSlug: null },
   shimla: { stationCode: 'SML', stationName: 'Shimla / Kalka Heritage Line (KLK)', dist: 'City Center / 96 km via Toy Train', state: 'Himachal Pradesh', regionSlug: null },
   dharamshala: { stationCode: 'PTKC', stationName: 'Pathankot Cantt (PTKC)', dist: '85 km', state: 'Himachal Pradesh', regionSlug: null },
@@ -47,7 +40,6 @@ const CURATED_HINTS = {
   rishikesh: { stationCode: 'RKSH', stationName: 'Yog Nagari Rishikesh / Haridwar (HW)', dist: 'City / 24 km', state: 'Uttarakhand', regionSlug: null },
   haridwar: { stationCode: 'HW', stationName: 'Haridwar Junction', dist: 'City Center', state: 'Uttarakhand', regionSlug: null },
   auli: { stationCode: 'RKSH', stationName: 'Rishikesh (RKSH) / Haridwar (HW)', dist: 'Mountain Highway via Joshimath', state: 'Uttarakhand', regionSlug: null },
-  jaipur: { stationCode: 'JP', stationName: 'Jaipur Junction', dist: 'City Center', state: 'Rajasthan', regionSlug: null },
   jodhpur: { stationCode: 'JU', stationName: 'Jodhpur Junction', dist: 'City Center', state: 'Rajasthan', regionSlug: null },
   jaisalmer: { stationCode: 'JSM', stationName: 'Jaisalmer Railway Station', dist: 'City Center', state: 'Rajasthan', regionSlug: null },
   bikaner: { stationCode: 'BKN', stationName: 'Bikaner Junction', dist: 'City Center', state: 'Rajasthan', regionSlug: null },
@@ -136,122 +128,43 @@ const INDIA_ORIGIN_COORDS = {
 };
 
 const BAD_IMAGE_PATTERNS = [
-  'map',
-  'locator',
-  'flag',
-  'emblem',
-  'coat_of_arms',
-  'seal',
-  'logo',
-  'icon',
-  'diagram',
-  'chart',
-  'symbol',
-  'signature',
-  'ambox',
-  'question_book',
-  'commons-logo',
-  'wikimedia-logo',
-  'wikimedia_logo',
-  'blank',
-  'graph',
-  'location',
-  'administrative',
-  'census',
-  'route_map',
+  'map', 'locator', 'flag', 'emblem', 'coat_of_arms', 'seal', 'logo', 'icon',
+  'diagram', 'chart', 'symbol', 'signature', 'ambox', 'question_book', 'commons-logo',
+  'wikimedia-logo', 'wikimedia_logo', 'blank', 'graph', 'location', 'administrative',
+  'census', 'route_map',
 ];
 
 const NON_SIGHT_PATTERNS = [
-  'district',
-  'constituency',
-  'tehsil',
-  'taluk',
-  'taluka',
-  'mandal',
-  'block',
-  'municipal',
-  'corporation',
-  'ward',
-  'airport',
-  'railway station',
-  'junction',
-  'university',
-  'college',
-  'school',
-  'hospital',
-  'medical',
-  'list of',
-  'history of',
-  'architecture of',
-  'culture of',
-  'tourism in',
-  'economy of',
-  'geography of',
-  'climate of',
-  'demographics of',
-  'hindu temple',
-  'election',
-  'division',
-  'highway',
-  'lok sabha',
-  'vidhan sabha',
-  'stadium',
-  'institute',
-  'bombing',
-  'bombings',
-  'metro',
-  'disambiguation',
-  'festival',
-  'cuisine',
-  'language',
-  'monorail',
+  'district', 'constituency', 'tehsil', 'taluk', 'taluka', 'mandal', 'block',
+  'municipal', 'corporation', 'ward', 'airport', 'railway station', 'junction',
+  'university', 'college', 'school', 'hospital', 'medical', 'list of', 'history of',
+  'architecture of', 'culture of', 'tourism in', 'economy of', 'geography of',
+  'climate of', 'demographics of', 'hindu temple', 'election', 'division', 'highway',
+  'lok sabha', 'vidhan sabha', 'stadium', 'institute', 'bombing', 'bombings', 'metro',
+  'disambiguation', 'festival', 'cuisine', 'language', 'monorail',
+  // Prevent civic, ecclesiastical & suburban clutter in sightseeing lists
+  'archdiocese', 'diocese', 'parish', 'cathedral', 'mosque', 'chapel', 'cantonment',
+  'lok bhavan', 'raj bhavan', 'secretariat', 'assembly', 'nongmynsong', 'census town',
+  'police station', 'courthouse', 'jail',
 ];
 
 const NON_PLACE_TITLE_PENALTIES = [
-  'varkey',
-  ' tea',
-  'silk',
-  'film',
-  'dispute',
-  'verdict',
-  'annexation',
-  'daman and diu',
-  'poisoning',
-  'telescope',
-  'limited',
-  'railways',
-  'himalayan railway',
-  'observatory',
-  'football club',
+  'varkey', ' tea', 'silk', 'film', 'dispute', 'verdict', 'annexation',
+  'daman and diu', 'poisoning', 'telescope', 'limited', 'railways',
+  'himalayan railway', 'observatory', 'football club',
 ];
 
 const HIDDEN_KEYWORDS = [
-  'stepwell',
-  'kund',
-  'baori',
-  'bawdi',
-  'waterfall',
-  'falls',
-  'cascade',
-  'cave',
-  'caves',
-  'viewpoint',
-  'village',
-  'trek',
-  'trail',
-  'canyon',
-  'gorge',
-  'bridge',
-  'island',
-  'lagoon',
-  'sanctuary',
-  'reservoir',
-  'spring',
-  'valley',
-  'pass',
-  'top station',
-  'kundala',
-  'echo point',
+  'stepwell', 'kund', 'baori', 'bawdi', 'waterfall', 'falls', 'cascade',
+  'cave', 'caves', 'viewpoint', 'village', 'trek', 'trail', 'canyon',
+  'gorge', 'bridge', 'island', 'lagoon', 'sanctuary', 'reservoir',
+  'spring', 'valley', 'pass', 'top station', 'kundala', 'echo point',
+];
+
+const LANDMARK_QUERY_TERMS = [
+  'falls', 'waterfall', 'lake', 'peak', 'canyon', 'gorge', 'bridge', 'cave',
+  'caves', 'viewpoint', 'temple', 'fort', 'palace', 'beach', 'monastery',
+  'sanctuary', 'stepwell', 'kund', 'baori', 'pass', 'hill', 'hills',
 ];
 
 async function safeFetchJson(url, timeoutMs = 6500) {
@@ -323,7 +236,7 @@ function cleanFileTitle(title) {
     .trim();
 }
 
-function haversineKm(lat1, lon1, lat2, lon2) {
+export function haversineKm(lat1, lon1, lat2, lon2) {
   const toRad = (deg) => (deg * Math.PI) / 180;
   const R = 6371;
   const dLat = toRad(lat2 - lat1);
@@ -345,9 +258,11 @@ function formatDurationMinutes(totalMins) {
 
 function detectStateFromText(text) {
   if (!text) return null;
-  const lower = text.toLowerCase();
+  const lower = String(text).toLowerCase();
   for (const entry of Object.values(STATE_CULTURE_MAP)) {
-    if (lower.includes(entry.state.toLowerCase())) {
+    const s = entry.state.toLowerCase();
+    const re = new RegExp(`\\b${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+    if (re.test(lower)) {
       return entry.state;
     }
   }
@@ -387,6 +302,7 @@ function rankWikiCandidates(searchItems, rawQuery, stateHint) {
       snippet.includes('town in') ||
       snippet.includes('hill station') ||
       snippet.includes('state in') ||
+      snippet.includes('waterfall in') ||
       snippet.includes('municipality')
     ) {
       score += 35;
@@ -418,6 +334,7 @@ async function fetchWikiArticleBundle(wikiTitle) {
 
 async function resolveGeoAndWiki(query) {
   const cleanQ = query.trim();
+  const explicitQueryState = detectStateFromText(cleanQ);
   const nominatimUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
     cleanQ,
   )}&countrycodes=in&format=jsonv2&addressdetails=1&limit=3`;
@@ -436,8 +353,9 @@ async function resolveGeoAndWiki(query) {
 
   const nomTop = Array.isArray(nomRes) && nomRes.length > 0 ? nomRes[0] : null;
   const rawStateFromNom = nomTop?.address?.state || nomTop?.address?.['ISO3166-2-lvl4'] || null;
-  const stateHint =
+  const nomStateHint =
     rawStateFromNom && !String(rawStateFromNom).startsWith('IN-') ? String(rawStateFromNom) : null;
+  const stateHint = explicitQueryState || nomStateHint;
 
   const combinedWiki = [
     ...(Array.isArray(wikiIndiaRes?.query?.search) ? wikiIndiaRes.query.search : []),
@@ -474,9 +392,13 @@ async function resolveGeoAndWiki(query) {
   const summaryText = String(summary?.extract || '').trim();
   const extendedText = String(firstPage?.extract || '').trim();
 
+  const hintMatch = findCuratedCircuit(cleanQ);
   const stateName =
-    stateHint ||
-    detectStateFromText(`${summaryText} ${extendedText} ${nomTop?.display_name || ''}`) ||
+    explicitQueryState ||
+    hintMatch?.hint?.state ||
+    nomStateHint ||
+    detectStateFromText(summaryText) ||
+    detectStateFromText(`${extendedText} ${nomTop?.display_name || ''}`) ||
     'India';
 
   return {
@@ -570,7 +492,27 @@ async function buildPhotoGallery(leadPhoto, title, stateName, mediaItems, lat, l
   return { heroImage, gallery };
 }
 
-async function discoverNearbyPlaces(mainTitle, stateName, lat, lon) {
+async function discoverNearbyPlaces(rawQuery, mainTitle, stateName, lat, lon) {
+  const curatedMatch = findCuratedCircuit(rawQuery, stateName);
+  const curatedSpots = curatedMatch?.circuit?.spots || [];
+
+  const merged = curatedSpots.map((s) => ({
+    slug: s.slug,
+    name: s.name,
+    category: s.category,
+    distanceLabel: s.distLabel,
+    summary: s.summary,
+    imageUrl: s.imageUrl,
+    coordinates: { lat: s.lat, lon: s.lon },
+    modes: s.modes,
+    whenToVisit: s.whenToVisit,
+    spendHours: s.spendHours,
+  }));
+
+  if (merged.length >= 6) {
+    return merged;
+  }
+
   const shortMain = mainTitle.split(',')[0].trim();
   const stateLower = stateName.toLowerCase();
 
@@ -619,67 +561,81 @@ async function discoverNearbyPlaces(mainTitle, stateName, lat, lon) {
     if (candidateIds.length >= 22) break;
   }
 
-  if (candidateIds.length === 0) return [];
+  if (candidateIds.length > 0) {
+    const detailsUrl = `https://en.wikipedia.org/w/api.php?action=query&pageids=${candidateIds.join(
+      '|',
+    )}&prop=pageimages|extracts|coordinates&piprop=thumbnail&pithumbsize=720&exintro=true&explaintext=true&exsentences=2&format=json`;
+    const detailsRes = await safeFetchJson(detailsUrl, 6000);
+    const pages = Object.values(detailsRes?.query?.pages || {});
 
-  const detailsUrl = `https://en.wikipedia.org/w/api.php?action=query&pageids=${candidateIds.join(
-    '|',
-  )}&prop=pageimages|extracts|coordinates&piprop=thumbnail&pithumbsize=720&exintro=true&explaintext=true&exsentences=2&format=json`;
-  const detailsRes = await safeFetchJson(detailsUrl, 6000);
-  const pages = Object.values(detailsRes?.query?.pages || {});
+    const buildCardsFromRadius = (maxRadiusKm) => {
+      const items = [];
+      for (const p of pages) {
+        const name = String(p.title || '').trim();
+        const extract = String(p.extract || '').trim();
+        if (!name || extract.length < 40) continue;
+        if (NON_SIGHT_PATTERNS.some((pat) => name.toLowerCase().includes(pat))) continue;
 
-  const buildCardsFromRadius = (maxRadiusKm) => {
-    const items = [];
-    for (const p of pages) {
-      const name = String(p.title || '').trim();
-      const extract = String(p.extract || '').trim();
-      if (!name || extract.length < 40) continue;
+        const pLat = p.coordinates?.[0]?.lat;
+        const pLon = p.coordinates?.[0]?.lon;
+        const hasCoords = typeof pLat === 'number' && typeof pLon === 'number';
+        const distKm = lat !== null && lon !== null && hasCoords ? haversineKm(lat, lon, pLat, pLon) : null;
 
-      const pLat = p.coordinates?.[0]?.lat;
-      const pLon = p.coordinates?.[0]?.lon;
-      const hasCoords = typeof pLat === 'number' && typeof pLon === 'number';
-      const distKm = lat !== null && lon !== null && hasCoords ? haversineKm(lat, lon, pLat, pLon) : null;
+        if (lat !== null && lon !== null) {
+          const mentionsCity =
+            name.toLowerCase().includes(shortMain.toLowerCase()) || extract.toLowerCase().includes(shortMain.toLowerCase());
+          if (distKm !== null && distKm > maxRadiusKm) continue;
+          if (distKm === null && !mentionsCity) continue;
+        }
 
-      if (lat !== null && lon !== null) {
-        const mentionsCity =
-          name.toLowerCase().includes(shortMain.toLowerCase()) || extract.toLowerCase().includes(shortMain.toLowerCase());
-        if (distKm !== null && distKm > maxRadiusKm) continue;
-        if (distKm === null && !mentionsCity) continue;
+        const lower = `${name} ${extract}`.toLowerCase();
+        const thumb = normalizeUrl(p.thumbnail?.source);
+        const hasHiddenKw = HIDDEN_KEYWORDS.some((kw) => lower.includes(kw));
+
+        items.push({
+          slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+          name,
+          category: hasHiddenKw ? 'hidden' : 'must',
+          distanceLabel:
+            distKm !== null ? (distKm === 0 ? 'City Center' : `${distKm} km from center`) : `Around ${shortMain}`,
+          summary: extract,
+          imageUrl: thumb && isGoodPhoto(thumb, name) ? thumb : null,
+          coordinates: hasCoords ? { lat: pLat, lon: pLon } : null,
+          _sortDist: distKm ?? 25,
+          _hasImg: Boolean(thumb && isGoodPhoto(thumb, name)),
+        });
       }
+      return items;
+    };
 
-      const lower = `${name} ${extract}`.toLowerCase();
-      const thumb = normalizeUrl(p.thumbnail?.source);
-      const hasHiddenKw = HIDDEN_KEYWORDS.some((kw) => lower.includes(kw));
-
-      items.push({
-        slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
-        name,
-        category: hasHiddenKw ? 'hidden' : 'must',
-        distanceLabel:
-          distKm !== null ? (distKm === 0 ? 'City Center' : `${distKm} km from center`) : `Around ${shortMain}`,
-        summary: extract,
-        imageUrl: thumb && isGoodPhoto(thumb, name) ? thumb : null,
-        _sortDist: distKm ?? 25,
-        _hasImg: Boolean(thumb && isGoodPhoto(thumb, name)),
-      });
+    let wikiPlaces = buildCardsFromRadius(45);
+    if (wikiPlaces.length < 3) {
+      wikiPlaces = buildCardsFromRadius(90);
     }
-    return items;
-  };
+    wikiPlaces.sort((a, b) => Number(b._hasImg) - Number(a._hasImg) || a._sortDist - b._sortDist);
 
-  let places = buildCardsFromRadius(45);
-  if (places.length < 3) {
-    places = buildCardsFromRadius(90);
+    for (const p of wikiPlaces) {
+      if (merged.length >= 8) break;
+      const key = p.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const overlaps = merged.some((m) => {
+        const mk = m.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+        return mk.includes(key) || key.includes(mk);
+      });
+      if (!overlaps) {
+        merged.push({
+          slug: p.slug,
+          name: p.name,
+          category: merged.length >= 4 && p.category === 'must' ? 'hidden' : p.category,
+          distanceLabel: p.distanceLabel,
+          summary: p.summary,
+          imageUrl: p.imageUrl,
+          coordinates: p.coordinates,
+        });
+      }
+    }
   }
 
-  places.sort((a, b) => Number(b._hasImg) - Number(a._hasImg) || a._sortDist - b._sortDist);
-
-  return places.slice(0, 8).map((p, idx) => ({
-    slug: p.slug,
-    name: p.name,
-    category: idx >= 4 && p.category === 'must' ? 'hidden' : p.category,
-    distanceLabel: p.distanceLabel,
-    summary: p.summary,
-    imageUrl: p.imageUrl,
-  }));
+  return merged;
 }
 
 async function resolveNearestRailhead(rawQuery, district, stateCulture, lat, lon) {
@@ -696,26 +652,38 @@ async function resolveNearestRailhead(rawQuery, district, stateCulture, lat, lon
     }
   }
 
-  let matches = await searchStationsByName(rawQuery, 6);
-  if (matches.length === 0 && district && district.toLowerCase() !== rawQuery.toLowerCase()) {
-    matches = await searchStationsByName(district, 6);
-  }
+  // Sightseeing landmarks (falls, peaks, lakes, canyons) rarely share exact station names — avoid false matches like Bishop -> Bishnupur (VSU)
+  const isLandmarkQuery = LANDMARK_QUERY_TERMS.some((kw) => hintKey.includes(kw));
+  const searchTerms = isLandmarkQuery ? [district] : [rawQuery, district];
 
-  if (matches.length > 0) {
-    const preferred =
-      matches.find((m) => m.isMajor) ||
-      matches.find((m) => /junction|\bjn\b|city|central|terminus/i.test(m.name)) ||
-      matches[0];
-    return {
-      primaryCode: preferred.code,
-      primaryName: preferred.name,
-      distanceLabel: 'Direct / City Railhead',
-      curatedRegionSlug: null,
-      alternates: matches
-        .filter((m) => m.code !== preferred.code)
-        .slice(0, 3)
-        .map((m) => ({ code: m.code, name: m.name })),
-    };
+  for (const term of searchTerms) {
+    if (!term || String(term).trim().length < 3) continue;
+    const matches = await searchStationsByName(term, 6);
+    if (matches.length > 0) {
+      const cleanDistrict = String(district || '').toLowerCase();
+      const stateWords = stateCulture.state.toLowerCase().split(/\s+/);
+      const plausible = matches.filter((m) => {
+        const n = m.name.toLowerCase();
+        const s = String(m.state || '').toLowerCase();
+        if (s && stateCulture.state !== 'India' && !stateWords.some((w) => s.includes(w))) {
+          return false;
+        }
+        return m.isMajor || n.includes(term.toLowerCase()) || (cleanDistrict && n.includes(cleanDistrict));
+      });
+      const chosen = plausible[0];
+      if (chosen) {
+        return {
+          primaryCode: chosen.code,
+          primaryName: chosen.name,
+          distanceLabel: 'Direct / District Railhead',
+          curatedRegionSlug: null,
+          alternates: plausible
+            .filter((m) => m.code !== chosen.code)
+            .slice(0, 3)
+            .map((m) => ({ code: m.code, name: m.name })),
+        };
+      }
+    }
   }
 
   if (lat !== null && lon !== null) {
@@ -728,7 +696,6 @@ async function resolveNearestRailhead(rawQuery, district, stateCulture, lat, lon
       .filter((el) => el.tags?.name && typeof el.lat === 'number' && typeof el.lon === 'number')
       .map((el) => ({
         name: String(el.tags.name).replace(/Railway Station/i, '').trim(),
-        ref: el.tags.ref ? String(el.tags.ref).toUpperCase() : null,
         distKm: haversineKm(lat, lon, el.lat, el.lon),
       }))
       .sort((a, b) => a.distKm - b.distKm);
@@ -753,7 +720,7 @@ async function resolveNearestRailhead(rawQuery, district, stateCulture, lat, lon
     return {
       primaryCode: hubs[0].code,
       primaryName: hubs[0].name,
-      distanceLabel: `Major ${stateCulture.state} Rail Hub`,
+      distanceLabel: `Major ${stateCulture.state} Gateway Railhead`,
       curatedRegionSlug: null,
       alternates: hubs.slice(1),
     };
@@ -768,6 +735,31 @@ async function resolveNearestRailhead(rawQuery, district, stateCulture, lat, lon
   };
 }
 
+function buildStayGuide({ rawQuery, title, stateCulture, railInfo, busHub, lat, lon }) {
+  const curated = findCuratedCircuit(rawQuery, stateCulture.state);
+  if (curated?.circuit?.stayGuide) {
+    return curated.circuit.stayGuide;
+  }
+
+  const shortName = title.split(',')[0].trim();
+  const isDirectStation = /direct|city center/i.test(railInfo.distanceLabel);
+  return {
+    recommendedStayArea: `${shortName} Central / Heritage Quarter`,
+    stayCoords: lat !== null && lon !== null ? { lat, lon } : null,
+    stayReason: `Best central base in ${shortName} close to bus stands, local eateries, and morning cab/rental pickups.`,
+    distanceFromRail: isDirectStation
+      ? `Inside ${shortName} near ${railInfo.primaryName} (${railInfo.primaryCode})`
+      : `${railInfo.distanceLabel} from ${railInfo.primaryName} (${railInfo.primaryCode})`,
+    distanceFromBus: `Connected via ${busHub} (${stateCulture.busOperator})`,
+    reachStayModes: {
+      localBus: `${stateCulture.busOperator} express & local town buses run straight to ${busHub}.`,
+      sharedVan: `Shared autos, tempos, or Sumo vans pick up outside ${railInfo.primaryCode} station exit.`,
+      privateCab: `Prepaid cab / app taxi directly from ${railInfo.primaryName} to your hotel check-in.`,
+      rentalTwoWheeler: `Check in and drop luggage first, then rent a local scooty/bike near ${shortName} center (carry original DL).`,
+    },
+  };
+}
+
 function buildDetailedHowToGoSteps({ title, stateCulture, railInfo, busHub }) {
   const shortTitle = title.split(',')[0].trim();
   const isDirectStation = /direct|city center/i.test(railInfo.distanceLabel);
@@ -778,28 +770,28 @@ function buildDetailedHowToGoSteps({ title, stateCulture, railInfo, busHub }) {
 
   return [
     {
-      title: 'Step 1: Set Your Starting Point & Pick Mode (Train vs Road)',
-      detail: `Use the route map on the left ("Use My Current Location" or type your city) to see highway distance and driving time to ${shortTitle}. For journeys under 300 km, ${stateCulture.busOperator} buses or road drives are quick; for longer trips across India, take a train first.`,
+      title: 'Step 1: Set Your Starting Point & Plan Stay First',
+      detail: `Use the Stay-First Tour Studio to check into your central ${shortTitle} stay before starting local sightseeing at your chosen time.`,
     },
     {
       title: `Step 2: Reach ${railInfo.primaryName} (${railInfo.primaryCode}) by Train`,
       detail: isDirectStation
-        ? `${shortTitle} has direct train connectivity at ${railInfo.primaryName} (${railInfo.primaryCode}). Search live trains, timings, and class fares directly in the Trains section below.${altList}`
-        : `Take a long-distance express train to ${railInfo.primaryName} (${railInfo.primaryCode}), located ${railInfo.distanceLabel} from ${shortTitle}.${altList}`,
+        ? `${shortTitle} has direct train connectivity at ${railInfo.primaryName} (${railInfo.primaryCode}). Check live trains and fares below.${altList}`
+        : `Take an express train to ${railInfo.primaryName} (${railInfo.primaryCode}), located ${railInfo.distanceLabel} from ${shortTitle}.${altList}`,
     },
     {
-      title: `Step 3: Overnight & Intercity Buses via ${stateCulture.busOperator}`,
-      detail: `Official state buses (${stateCulture.busOperator} AC Volvo, Deluxe, and Ordinary coaches) connect ${busHub} with major cities across ${stateCulture.state} and neighboring states. Check official timetables in the Bus tab below.`,
+      title: `Step 3: Intercity & Regional Buses via ${stateCulture.busOperator}`,
+      detail: `${stateCulture.busOperator} coaches connect ${busHub} with regional hubs across ${stateCulture.state}.`,
     },
     {
-      title: `Step 4: Station / Bus Stand to Main City & Hotel (Last Mile)`,
+      title: `Step 4: Station / Bus Stand to Your Stay Hotel`,
       detail: isDirectStation
-        ? `Outside ${railInfo.primaryCode} station and ${busHub}, prepaid auto-rickshaws, e-rickshaws, app cabs, and local city buses reach hotels and heritage areas within 10–25 minutes.`
-        : `From ${railInfo.primaryCode} or the highway hub, board a local ${stateCulture.busOperator} connecting bus or hire a shared taxi / private cab for the scenic ${railInfo.distanceLabel} stretch into ${shortTitle}.`,
+        ? `Take an auto-rickshaw, local city bus, or cab (10–25 min) from ${railInfo.primaryCode} station / ${busHub} straight to your hotel.`
+        : `Board a ${stateCulture.busOperator} coach, shared Sumo/van, or private cab along the ${railInfo.distanceLabel} stretch to check into your stay.`,
     },
     {
-      title: `Step 5: Best Local Sightseeing Order (${stateCulture.bestSeason})`,
-      detail: `Explore busy Must-Visit forts, temples, or markets early morning (6:30–10:00 AM) when weather and crowds are mildest, then visit quiet Hidden Gems and viewpoints late afternoon before sunset.`,
+      title: `Step 5: Best Multi-Modal Sightseeing Flow (${stateCulture.bestSeason})`,
+      detail: `Visit must-see landmarks early at your chosen start hour, follow stop-to-stop local transit (bus, shared van, scooty, cab, or walk), and return or stay overnight as planned.`,
     },
   ];
 }
@@ -926,15 +918,25 @@ export async function buildDynamicDestination(rawQuery) {
 
   const [{ heroImage, gallery }, places, railInfo] = await Promise.all([
     buildPhotoGallery(geo.leadPhoto, geo.title, stateCulture.state, geo.mediaItems, geo.lat, geo.lon),
-    discoverNearbyPlaces(geo.title, stateCulture.state, geo.lat, geo.lon),
+    discoverNearbyPlaces(cleanQ, geo.title, stateCulture.state, geo.lat, geo.lon),
     resolveNearestRailhead(cleanQ, geo.district, stateCulture, geo.lat, geo.lon),
   ]);
 
   const overviewParagraphs = buildOverviewParagraphs(geo.summaryText, geo.extendedText);
   const shortName = geo.title.split(',')[0].trim();
   const busHub = `${shortName} Bus Stand`;
+  const stayGuide = buildStayGuide({
+    rawQuery: cleanQ,
+    title: geo.title,
+    stateCulture,
+    railInfo,
+    busHub,
+    lat: geo.lat,
+    lon: geo.lon,
+  });
 
   return {
+    schemaVersion: 3,
     slug: cleanQ.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
     query: cleanQ,
     title: geo.title,
@@ -944,6 +946,7 @@ export async function buildDynamicDestination(rawQuery) {
     coordinates: geo.lat !== null && geo.lon !== null ? { lat: geo.lat, lon: geo.lon } : null,
     curatedRegionSlug: railInfo.curatedRegionSlug,
     heroImage,
+    stayGuide,
     quickFacts: {
       cultureHighlight: stateCulture.heritageAndCraft,
       nearestStationName: railInfo.primaryName,
@@ -953,7 +956,7 @@ export async function buildDynamicDestination(rawQuery) {
       busOperator: stateCulture.busOperator,
       busPortalUrl: stateCulture.busPortalUrl,
       bestTime: stateCulture.bestSeason,
-      idealStay: '2 – 3 Days',
+      idealStay: '2 – 4 Days',
     },
     about: {
       overview:
