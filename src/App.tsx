@@ -1,10 +1,43 @@
 import { useEffect, useState } from 'react';
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
 import { DestinationPage } from './pages/DestinationPage';
-import { HomePage } from './pages/HomePage';
+import { ExplorePage } from './pages/ExplorePage';
+import { LandingPage } from './pages/LandingPage';
 import { SpotRoutePage } from './pages/SpotRoutePage';
+
+interface ShellLayoutProps {
+  darkMode: boolean;
+  onToggleTheme: () => void;
+}
+
+function ShellLayout({ darkMode, onToggleTheme }: ShellLayoutProps) {
+  const location = useLocation();
+  const isLanding = location.pathname === '/';
+
+  return (
+    <div className="min-h-screen flex flex-col overflow-x-clip bg-sand-50 dark:bg-indigoNight-950 transition-colors duration-300">
+      <Navbar darkMode={darkMode} onToggleTheme={onToggleTheme} />
+      <main
+        className={
+          isLanding
+            ? 'flex-1 w-full'
+            : 'flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-8'
+        }
+      >
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/explore" element={<ExplorePage />} />
+          <Route path="/destination/:placeQuery" element={<DestinationPage />} />
+          <Route path="/places/:regionSlug/:spotSlug" element={<SpotRoutePage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+      {!isLanding && <Footer />}
+    </div>
+  );
+}
 
 export function App() {
   const [darkMode, setDarkMode] = useState<boolean>(() => {
@@ -27,18 +60,7 @@ export function App() {
 
   return (
     <HashRouter>
-      <div className="min-h-screen flex flex-col overflow-x-clip bg-sand-50 dark:bg-indigoNight-950 transition-colors duration-300">
-        <Navbar darkMode={darkMode} onToggleTheme={() => setDarkMode((prev) => !prev)} />
-        <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-8">
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/destination/:placeQuery" element={<DestinationPage />} />
-            <Route path="/places/:regionSlug/:spotSlug" element={<SpotRoutePage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </main>
-        <Footer />
-      </div>
+      <ShellLayout darkMode={darkMode} onToggleTheme={() => setDarkMode((prev) => !prev)} />
     </HashRouter>
   );
 }

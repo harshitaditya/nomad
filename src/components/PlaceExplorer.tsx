@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { ArrowRight, Compass, Gem, Layers, MapPin, Search, Star } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ALL_SPOTS, INDIA_REGIONS } from '../data/indiaPlaces';
@@ -39,13 +39,12 @@ export function PlaceExplorer() {
     navigate(buildDestinationHref(clean));
   };
 
-  const handleOpenDestination = (e: React.FormEvent) => {
+  const handleOpenDestination = (e: FormEvent) => {
     e.preventDefault();
     if (!trimmedQuery) return;
     openPlaceOnNewPage(trimmedQuery);
   };
 
-  // Interactive dropdown matches across pan-India destinations (opens directly on another page)
   const dropdownMatches = useMemo(() => {
     if (!lowerQuery) return [];
     return POPULAR_INDIA_DESTINATIONS.filter(
@@ -54,7 +53,6 @@ export function PlaceExplorer() {
     ).slice(0, 7);
   }, [lowerQuery]);
 
-  // Curated showcase list below on the homepage (every card also opens its dedicated page)
   const showcaseSpots = useMemo(() => {
     const baseList =
       browseAllMode || categoryFilter !== 'all' || vibeFilter !== 'all'
@@ -78,18 +76,18 @@ export function PlaceExplorer() {
               <Search className="w-3.5 h-3.5" />
               <span>Interactive India Explorer</span>
             </div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white text-balance">
               Choose Any Place in India
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-              Search or click any destination pill below&mdash;it immediately opens on a dedicated page with its cultural hero banner, cuisine &amp; etiquette, photo gallery, nearby attractions, and live trains/buses.
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 text-pretty">
+              Search or tap any destination below&mdash;it opens a dedicated page with cultural context, photo gallery, nearby hidden trails, and live trains/buses.
             </p>
           </div>
 
           <button
             type="button"
             onClick={() => setBrowseAllMode((prev) => !prev)}
-            className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer shrink-0 self-start ${
+            className={`tactile-btn inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer shrink-0 self-start ${
               browseAllMode
                 ? 'border-terracotta-500 bg-terracotta-500 text-white'
                 : 'border-sand-300 dark:border-slate-700 bg-sand-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-terracotta-500'
@@ -168,7 +166,7 @@ export function PlaceExplorer() {
                           <span className="font-semibold text-slate-900 dark:text-white truncate">{item.name}</span>
                           <span className="text-slate-500 dark:text-slate-400 truncate">&bull; {item.state}</span>
                         </div>
-                        <span className="text-[11px] font-semibold text-terracotta-600 dark:text-amber-400 shrink-0 inline-flex items-center gap-1">
+                        <span className="text-xs font-semibold text-terracotta-600 dark:text-amber-400 shrink-0 inline-flex items-center gap-1">
                           <span>Open Page</span>
                           <ArrowRight className="w-3 h-3" />
                         </span>
@@ -189,7 +187,7 @@ export function PlaceExplorer() {
               <button
                 type="submit"
                 disabled={!trimmedQuery}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer shrink-0 w-full sm:w-auto"
+                className="tactile-btn inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer shrink-0 w-full sm:w-auto"
               >
                 <span>Open Full Page</span>
                 <ArrowRight className="w-4 h-4" />
@@ -198,17 +196,22 @@ export function PlaceExplorer() {
           </div>
         </form>
 
-        {/* Direct-Link Indian Regions Pills (Every click opens its dedicated page!) */}
+        {/* Scroll-Snap Horizontal Region Strip */}
         <div className="space-y-2">
           <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Choose a Verified Indian Region (Opens dedicated destination page):
+            Choose a Verified Indian Region (Swipeable &bull; Opens dedicated destination page):
           </div>
-          <div className="flex overflow-x-auto pb-1.5 -mx-1 px-1 sm:mx-0 sm:px-0 sm:pb-0 sm:flex-wrap gap-2 no-scrollbar">
+          <div
+            className="snap-strip sm:flex-wrap pb-1.5 sm:pb-0"
+            role="region"
+            aria-label="Verified Indian travel regions"
+            tabIndex={0}
+          >
             {INDIA_REGIONS.map((region) => (
               <Link
                 key={region.slug}
                 to={buildDestinationHref(region.name)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border border-sand-300 dark:border-slate-700 bg-sand-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-terracotta-500 hover:bg-terracotta-500 hover:text-white dark:hover:bg-terracotta-500 transition shrink-0"
+                className="snap-chip tactile-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border border-sand-300 dark:border-slate-700 bg-sand-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-terracotta-500 hover:bg-terracotta-500 hover:text-white dark:hover:bg-terracotta-500 transition shrink-0"
               >
                 <span>
                   {region.name} &bull; {region.state}
@@ -219,13 +222,13 @@ export function PlaceExplorer() {
           </div>
         </div>
 
-        {/* Category + Vibe Filters for Curated Spotlights */}
+        {/* Category + Vibe Filters */}
         <div className="pt-3 border-t border-sand-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <button
               type="button"
               onClick={() => setCategoryFilter('all')}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
+              className={`tactile-btn px-3 py-2 rounded-lg font-semibold transition cursor-pointer ${
                 categoryFilter === 'all'
                   ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                   : 'border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-terracotta-500'
@@ -236,7 +239,7 @@ export function PlaceExplorer() {
             <button
               type="button"
               onClick={() => setCategoryFilter('must')}
-              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
+              className={`tactile-btn inline-flex items-center gap-1 px-3 py-2 rounded-lg font-semibold transition cursor-pointer ${
                 categoryFilter === 'must'
                   ? 'bg-terracotta-500 text-white'
                   : 'border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-terracotta-500'
@@ -248,7 +251,7 @@ export function PlaceExplorer() {
             <button
               type="button"
               onClick={() => setCategoryFilter('hidden')}
-              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
+              className={`tactile-btn inline-flex items-center gap-1 px-3 py-2 rounded-lg font-semibold transition cursor-pointer ${
                 categoryFilter === 'hidden'
                   ? 'bg-peacock-500 text-white'
                   : 'border border-sand-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-peacock-500'
@@ -259,13 +262,18 @@ export function PlaceExplorer() {
             </button>
           </div>
 
-          <div className="flex overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap items-center gap-1.5 text-xs no-scrollbar">
+          <div
+            className="snap-strip sm:flex-wrap items-center pb-1 sm:pb-0 text-xs"
+            role="region"
+            aria-label="Filter by travel vibe"
+            tabIndex={0}
+          >
             {VIBES.map((v) => (
               <button
                 key={v}
                 type="button"
                 onClick={() => setVibeFilter(v)}
-                className={`px-2.5 py-1 rounded-full border transition cursor-pointer shrink-0 ${
+                className={`snap-chip tactile-btn px-3 py-1.5 rounded-full border transition cursor-pointer shrink-0 ${
                   vibeFilter === v
                     ? 'border-terracotta-500 bg-terracotta-500/10 text-terracotta-700 dark:text-amber-300 font-semibold'
                     : 'border-sand-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-sand-300'
@@ -278,7 +286,7 @@ export function PlaceExplorer() {
         </div>
       </div>
 
-      {/* Curated Showcase Grid (Every card opens its own dedicated page) */}
+      {/* Curated Showcase Grid */}
       {showcaseSpots.length > 0 ? (
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
@@ -314,7 +322,7 @@ export function PlaceExplorer() {
               setVibeFilter('all');
               setBrowseAllMode(false);
             }}
-            className="px-4 py-2 rounded-xl bg-terracotta-500 text-white text-xs font-semibold hover:bg-terracotta-600 transition cursor-pointer"
+            className="tactile-btn px-4 py-2 rounded-xl bg-terracotta-500 text-white text-xs font-semibold hover:bg-terracotta-600 transition cursor-pointer"
           >
             Reset Filters
           </button>

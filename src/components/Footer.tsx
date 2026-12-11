@@ -1,7 +1,8 @@
-import { Compass, Database, Radio, ShieldCheck } from 'lucide-react';
+import { Database, Radio, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { INDIA_REGIONS, OFFICIAL_RAIL_PORTALS } from '../data/indiaPlaces';
+import { NomadLogo } from './NomadLogo';
 
 interface HealthStatus {
   supabase?: {
@@ -36,10 +37,7 @@ export function Footer() {
     <footer className="mt-12 sm:mt-16 border-t border-sand-200 dark:border-slate-800 bg-white/70 dark:bg-indigoNight-900/60">
       <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-8 sm:py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-7 sm:gap-8 text-xs sm:text-sm">
         <div className="sm:col-span-2 lg:col-span-5 space-y-2.5">
-          <div className="flex items-center gap-2 font-display font-bold text-lg text-slate-900 dark:text-white">
-            <Compass className="w-5 h-5 text-terracotta-500" />
-            <span>Nomad</span>
-          </div>
+          <NomadLogo compact />
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
             Built to celebrate India&rsquo;s diversity and connect every traveler&mdash;from bustling railway junctions to quiet heritage craft villages and mountain valleys.
           </p>
